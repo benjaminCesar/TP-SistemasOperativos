@@ -12,6 +12,4 @@
 
 int crear_conexion(char *ip, char* puerto, t_log* logger, char* server_name);
 
-int handshake(int socket_server, int valor_handshake, t_log* logger);
-
 #endif 

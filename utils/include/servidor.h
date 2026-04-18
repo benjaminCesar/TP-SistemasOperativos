@@ -13,10 +13,8 @@
 #include<assert.h>
 #include <errno.h>
 
-int iniciar_servidor(char* puerto, t_log* logger, char* tipoServer);
-int esperar_cliente(int socket_servidor, t_log* logger, char* client_name);
+int iniciar_servidor(char* puerto, t_log* logger, char* tipo_server);
+int esperar_cliente(int socket_servidor, t_log* logger);
 int recibir_operacion(int);
-
-int recibir_handshake(int socket_cliente,t_log* logger);
 
 #endif

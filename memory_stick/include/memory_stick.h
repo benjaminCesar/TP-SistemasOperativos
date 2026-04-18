@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <../../utils/include/init.h>
 #include <../../utils/include/cliente.h>
+#include <../../utils/include/servidor.h>
 
 typedef struct {
     char* log_level;
@@ -13,8 +14,12 @@ typedef struct {
 } t_config_memory_stick;
 
 extern t_config* config;
-extern t_config_memory_stick* valores_memory_stick;
+extern t_config_memory_stick valores_memory_stick;
 extern t_log* logger;
+
+extern int fd_kernel_memory;
+extern int fd_memory_stick;
+extern int fd_cpu;
 
 void cargar_configuracion(char* path);
 

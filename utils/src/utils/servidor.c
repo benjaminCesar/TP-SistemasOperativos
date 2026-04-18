@@ -1,7 +1,7 @@
-#include "../include/server.h"
+#include "../include/servidor.h"
 
 // Recibe el puerto, logger y nombre del servidor que lo utiliza
-int iniciar_servidor(char* puerto, t_log* logger, char* tipoServer){
+int iniciar_servidor(char* puerto, t_log* logger, char* tipo_server){
 	int socket_servidor;
 
 	struct addrinfo hints, *servinfo;
@@ -25,7 +25,7 @@ int iniciar_servidor(char* puerto, t_log* logger, char* tipoServer){
 	listen(socket_servidor, SOMAXCONN);
 
 	freeaddrinfo(servinfo);
-	log_info(logger,"\tServidor: %s\n", tipoServer);
+	log_info(logger,"\tServidor: %s\n", tipo_server);
     log_info(logger, "Listo para recibir al modulo cliente\n");
 
 	return socket_servidor;
