@@ -4,4 +4,4 @@
 #include <commons/collections/list.h>
 
 
-const int OK = 0;
+const int TOT_ARGS = 2;

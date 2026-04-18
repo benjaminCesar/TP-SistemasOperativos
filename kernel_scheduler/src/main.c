@@ -1,13 +1,13 @@
 #include <main.h>
 
 
-
 int main(int argc, char* argv[]) {
 
     saludar("kernel_scheduler");
+    printf("argc %i\n",argc);
 
-    if (argc < 1){
-        saludar("faltan argumentos");
+    if (argc < TOT_ARGS){
+        printf("faltan argumentos! %i\n",TOT_ARGS);
         return EXIT_FAILURE;
     }
     
