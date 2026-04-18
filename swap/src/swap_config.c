@@ -17,6 +17,8 @@ t_swap_config swap_config_load(t_config* config) {
     t_swap_config swap_config;
 
     swap_config.log_level = config_get_string_value(config, "LOG_LEVEL");
+    swap_config.ip_memory = config_get_string_value(config, "IP_MEMORY");
+    swap_config.puerto_memory = config_get_string_value(config, "PUERTO_MEMORY");
     swap_config.swap_file_path = config_get_string_value(config, "SWAP_FILE_PATH");
     swap_config.swap_file_size = config_get_int_value(config, "SWAP_FILE_SIZE");
     swap_config.block_size = config_get_int_value(config, "BLOCK_SIZE");
