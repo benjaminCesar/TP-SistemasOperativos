@@ -4,7 +4,6 @@
 
 #include "swap_config.h"
 #include "swap_file.h"
-#include <utils/logging.h>
 #include <utils/conexion.h>
 
 int main(int argc, char* argv[]) {
@@ -20,7 +19,7 @@ int main(int argc, char* argv[]) {
     t_swap_config swapConfigValores = swap_config_load(swapConfig);
 
     t_log_level log_level = log_level_from_string(swapConfigValores.log_level);
-    t_log* swapLogger = create_logger("swap.log", "swap", true, log_level);
+    t_log* swapLogger = log_create("swap.log", "swap", true, log_level);
 
     FILE* archivoSwap = swap_file_open(swapConfigValores.swap_file_path, swapConfigValores.swap_file_size);
 

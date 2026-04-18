@@ -4,7 +4,6 @@
 #include <commons/log.h>
 
 #include "io_config.h"
-#include <utils/logging.h>
 #include <utils/conexion.h>
 
 int main(int argc, char* argv[]) {
@@ -28,7 +27,7 @@ int main(int argc, char* argv[]) {
     t_io_config ioConfigValores = io_config_load(ioConfig);
 
     t_log_level log_level = log_level_from_string(ioConfigValores.log_level);
-    t_log* ioLogger = create_logger("io.log", "io", true, log_level);
+    t_log* ioLogger = log_create("io.log", "io", true, log_level);
 
     log_info(ioLogger, "Modulo IO iniciado");
     log_info(ioLogger, "Tipo de IO: %s", tipo_io);
