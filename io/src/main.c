@@ -4,7 +4,7 @@
 #include <commons/log.h>
 
 #include "io_config.h"
-#include <utils/conexion.h>
+#include <../../utils/include/cliente.h>
 
 int main(int argc, char* argv[]) {
 
