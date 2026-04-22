@@ -4,7 +4,7 @@
 
 #include "swap_config.h"
 #include "swap_file.h"
-#include <utils/conexion.h>
+#include <../../utils/include/cliente.h>
 
 int main(int argc, char* argv[]) {
 
