@@ -1,4 +1,5 @@
 #include "../include/servidor.h"
+#include <bits/pthreadtypes.h>
 
 // Recibe el puerto, logger y nombre del servidor que lo utiliza
 int iniciar_servidor(char* puerto, t_log* logger, char* tipo_server){
@@ -55,4 +56,17 @@ int recibir_operacion(int socket_cliente){
 		close(socket_cliente);
 		return -1;
 	}
+}
+
+void iniciar_servidor_multihilo(int fd_escucha, void* (*atender_cliente)(void*)) {
+    while (1) {
+        pthread_t thread;
+        int *fd_conexion_ptr = malloc(sizeof(int));
+        *fd_conexion_ptr = accept(fd_escucha, NULL, NULL);
+        pthread_create(&thread,
+                        NULL,
+                        atender_cliente,
+                        fd_conexion_ptr);
+        pthread_detach(thread);
+    }
 }
