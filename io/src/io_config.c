@@ -1,24 +1,23 @@
-#include "io_config.h"
-#include <stdio.h>
-#include <stdlib.h>
+#include "../include/io_config.h"
 
-t_config* io_config_create(char* path) {
-    t_config* config = config_create(path);
+t_config* io_config = NULL;
+t_config_io valores_io;
 
-    if (config == NULL) {
-        printf("No se pudo leer el archivo de configuracion: %s\n", path);
-        exit(EXIT_FAILURE);
+void cargar_configuracion(char* path) {
+    io_config = config_create(path);
+
+    if (io_config == NULL) {
+        perror("Archivo de configuracion de IO no encontrado\n");
+        abort();
     }
 
-    return config;
+    valores_io.log_level = config_get_string_value(io_config, "LOG_LEVEL");
+    valores_io.ip_kernel = config_get_string_value(io_config, "IP_KERNEL");
+    valores_io.puerto_kernel = config_get_string_value(io_config, "PUERTO_KERNEL");
 }
 
-t_io_config io_config_load(t_config* config) {
-    t_io_config io_config;
-
-    io_config.log_level = config_get_string_value(config, "LOG_LEVEL");
-    io_config.ip_kernel = config_get_string_value(config, "IP_KERNEL");
-    io_config.puerto_kernel = config_get_string_value(config, "PUERTO_KERNEL");
-
-    return io_config;
+void destruir_configuracion() {
+    if (io_config != NULL) {
+        config_destroy(io_config);
+    }
 }

@@ -1,4 +1,4 @@
-#include "swap_file.h"
+#include "../include/swap_file.h"
 #include <stdlib.h>
 
 FILE* swap_file_open(char* path, int size) {

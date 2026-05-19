@@ -1,4 +1,4 @@
-#include "swap_config.h"
+#include "../include/swap_config.h"
 #include <stdio.h>
 #include <stdlib.h>
 
