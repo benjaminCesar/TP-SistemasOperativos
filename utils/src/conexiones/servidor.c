@@ -58,7 +58,7 @@ int iniciar_servidor(char* puerto, t_log* logger) {
   return fd_escucha;
 }
 
-int esperar_cliente(int socket_servidor) {
+int esperar_cliente(int socket_servidor, t_log* logger) {
     int socket_cliente;
     do {
         socket_cliente = accept(socket_servidor, NULL, NULL);

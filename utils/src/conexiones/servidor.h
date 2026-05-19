@@ -3,8 +3,9 @@
 
 #include <stdlib.h>
 #include <stdio.h>
+#include "commons/log.h"
 
 int iniciar_servidor(char* puerto, t_log* logger);
-int esperar_cliente(int socket_servidor);
+int esperar_cliente(int socket_servidor, t_log* logger);
 
 #endif
