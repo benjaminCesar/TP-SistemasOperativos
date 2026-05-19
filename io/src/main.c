@@ -1,53 +1,35 @@
-#include <stdlib.h>
-#include <stdio.h>
-#include <string.h>
-#include <commons/log.h>
+#include <utils/hello.h>
+#include "../include/globals.h"
 
-#include "io_config.h"
-#include <../../utils/include/cliente.h>
+void cargar_configuracion(char* path_config);
 
+/*
+MODULO: IO
+	SERVIDOR DE: -
+	CLIENTE DE: KERNEL_SCHEDULER
+*/
 int main(int argc, char* argv[]) {
+    cargar_configuracion(argv[1]);
+    // TODO Crear logs distintos segun el tipo de IO
+    logger = log_create("./io.log", "IO", 1, log_level_from_string(config_io.log_level));
+    if (logger == NULL) {
+        fprintf(stderr, "Error: no se inicio el log correctamente");
+        config_destroy(config);
+        abort();
+    }
+    
+    return 0;
+}
 
-    if (argc < 3) {
-        printf("Uso: ./bin/io [ARCHIVO_CONFIG] [TIPO]\n");
-        return EXIT_FAILURE;
+void cargar_configuracion(char* path_config) {
+    config = config_create(path_config);
+    if (config == NULL) {
+        fprintf(stderr, "Error: no se encontro el archivo de configuracion en: %s\n", path_config);
+        abort();
     }
 
-    char* path_config = argv[1];
-    char* tipo_io = argv[2];
+    config_io.log_level = config_get_string_value(config, "LOG_LEVEL");
 
-    if (strcmp(tipo_io, "STDIN") != 0 &&
-        strcmp(tipo_io, "STDOUT") != 0 &&
-        strcmp(tipo_io, "SLEEP") != 0) {
-        printf("Tipo de IO invalido. Use STDIN, STDOUT o SLEEP\n");
-        return EXIT_FAILURE;
-    }
-
-    t_config* ioConfig = io_config_create(path_config);
-    t_io_config ioConfigValores = io_config_load(ioConfig);
-
-    t_log_level log_level = log_level_from_string(ioConfigValores.log_level);
-    t_log* ioLogger = log_create("io.log", "io", true, log_level);
-
-    log_info(ioLogger, "Modulo IO iniciado");
-    log_info(ioLogger, "Tipo de IO: %s", tipo_io);
-    log_info(ioLogger, "IP Kernel: %s", ioConfigValores.ip_kernel);
-    log_info(ioLogger, "Puerto Kernel: %s", ioConfigValores.puerto_kernel);
-
-    int conexion_kernel = crear_conexion(ioConfigValores.ip_kernel, ioConfigValores.puerto_kernel);
-
-    if (conexion_kernel == -1) {
-        log_error(ioLogger, "No se pudo conectar a Kernel Scheduler");
-        config_destroy(ioConfig);
-        log_destroy(ioLogger);
-        return EXIT_FAILURE;
-    }
-
-    log_info(ioLogger, "## Conectado a Kernel Scheduler");
-
-    liberar_conexion(conexion_kernel);
-    config_destroy(ioConfig);
-    log_destroy(ioLogger);
-
-    return EXIT_SUCCESS;
+    config_io.ip_ks     = config_get_string_value(config, "IP_KS");
+    config_io.puerto_ks = config_get_string_value(config, "PUERTO_KS");
 }

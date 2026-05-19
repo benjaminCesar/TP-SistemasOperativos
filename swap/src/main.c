@@ -1,56 +1,39 @@
-#include <stdlib.h>
-#include <stdio.h>
-#include <commons/log.h>
+#include <utils/hello.h>
+#include "../include/globals.h"
 
-#include "swap_config.h"
-#include "swap_file.h"
-#include <../../utils/include/cliente.h>
+void cargar_configuracion(char* path_config);
 
+/*
+MODULO: SWAP
+	SERVIDOR DE: -
+	CLIENTE DE: KERNEL_MEMORY
+*/
 int main(int argc, char* argv[]) {
-
-    if (argc < 2) {
-        printf("Uso: ./bin/swap [ARCHIVO_CONFIG]\n");
-        return EXIT_FAILURE;
+    cargar_configuracion(argv[1]);
+    logger = log_create("./swap.log", "SWAP", 1, log_level_from_string(config_swap.log_level));
+    if (logger == NULL) {
+        fprintf(stderr, "Error: no se inicio el log correctamente");
+        config_destroy(config);
+        abort();
     }
-
-    char* path_config = argv[1];
-
-    t_config* swapConfig = swap_config_create(path_config);
-    t_swap_config swapConfigValores = swap_config_load(swapConfig);
-
-    t_log_level log_level = log_level_from_string(swapConfigValores.log_level);
-    t_log* swapLogger = log_create("swap.log", "swap", true, log_level);
-
-    FILE* archivoSwap = swap_file_open(swapConfigValores.swap_file_path, swapConfigValores.swap_file_size);
-
-    if (archivoSwap == NULL) {
-        log_error(swapLogger, "No se pudo abrir o crear el archivo SWAP");
-        config_destroy(swapConfig);
-        log_destroy(swapLogger);
-        return EXIT_FAILURE;
-    }
-
-    log_info(swapLogger, "Modulo SWAP iniciado");
-    log_info(swapLogger, "Path archivo SWAP: %s", swapConfigValores.swap_file_path);
-    log_info(swapLogger, "Tamaño archivo SWAP: %d", swapConfigValores.swap_file_size);
-    log_info(swapLogger, "Tamaño de bloque: %d", swapConfigValores.block_size);
-
-    int conexion_memory = crear_conexion(swapConfigValores.ip_memory, swapConfigValores.puerto_memory);
-
-    if (conexion_memory == -1) {
-        log_error(swapLogger, "No se pudo conectar a Kernel Memory");
-        fclose(archivoSwap);
-        config_destroy(swapConfig);
-        log_destroy(swapLogger);
-        return EXIT_FAILURE;
-    }
-
-    log_info(swapLogger, "## Conectado a Kernel Memory");
-
-    liberar_conexion(conexion_memory);
-    fclose(archivoSwap);
-    config_destroy(swapConfig);
-    log_destroy(swapLogger);
-
-    return EXIT_SUCCESS;
+    
+    return 0;
 }
+
+void cargar_configuracion(char* path_config) {
+    config = config_create(path_config);
+    if (config == NULL) {
+        fprintf(stderr, "Error: no se encontro el archivo de configuracion en: %s\n", path_config);
+        abort();
+    }
+
+    config_swap.log_level      = config_get_string_value(config, "LOG_LEVEL");
+    config_swap.swap_file_path = config_get_string_value(config, "SWAP_FILE_PATH");
+    config_swap.swap_file_size = config_get_int_value(config, "SWAP_FILE_SIZE");
+    config_swap.block_size     = config_get_int_value(config, "BLOCK_SIZE");
+
+    config_swap.ip_km          = config_get_string_value(config, "IP_KM");
+    config_swap.puerto_km      = config_get_string_value(config, "PUERTO_KM");
+}
+
+

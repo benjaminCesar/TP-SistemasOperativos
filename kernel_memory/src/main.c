@@ -1,0 +1,89 @@
+#include <utils/hello.h>
+#include <conexiones/servidor.h>
+#include <tads/paquete.h>
+#include <tads/handshake.h>
+#include "../include/globals.h"
+
+
+void cargar_configuracion(char* path_config);
+void* atender_cliente(void* fd_conexion_ptr);
+
+/*
+MODULO: KERNEL_MEMORY
+	SERVIDOR DE: KERNEL_SCHEDULER, SWAP, CPUs, MEMORY_STICKs 
+	CLIENTE DE: -
+*/
+int main(int argc, char* argv[]) {
+    cargar_configuracion(argv[1]);
+    logger = log_create("./kernel_memory.log", "KERNEL_MEMORY", 1, log_level_from_string(config_km.log_level));
+    if (logger == NULL) {
+        fprintf(stderr, "Error: no se inicio el log correctamente");
+        config_destroy(config);
+        abort();
+    }
+
+    int fd_escucha = iniciar_servidor(config_km.puerto_escucha, logger);
+    while (1) {
+        pthread_t thread;
+        int *fd_conexion_ptr = malloc(sizeof(int));
+        *fd_conexion_ptr = esperar_cliente(fd_escucha, logger);
+        pthread_create(&thread,
+                        NULL,
+                        (void*) atender_cliente,
+                        fd_conexion_ptr);
+        pthread_detach(thread);
+    }
+
+    return 0;
+}
+
+void cargar_configuracion(char* path_config) {
+    config = config_create(path_config);
+    if (config == NULL) {
+        fprintf(stderr, "Error: no se encontro el archivo de configuracion en: %s\n", path_config);
+        abort();
+    }
+
+    config_km.log_level           = config_get_string_value(config, "LOG_LEVEL");
+    config_km.segment_max_size    = config_get_int_value(config, "SEGMENT_MAX_SIZE");
+    config_km.allocation_strategy = config_get_string_value(config, "ALLOCATION_STRATEGY");
+    config_km.instrucion_delay    = config_get_int_value(config, "INSTRUCTION_DELAY");
+    config_km.compaction_delay    = config_get_int_value(config, "COMPACTION_DELAY");
+    config_km.scripts_basepath    = config_get_string_value(config, "SCRIPTS_BASEPATH");
+
+    config_km.puerto_escucha      = config_get_string_value(config, "PUERTO_ESCUCHA");
+}
+
+void* atender_cliente(void* fd_conexion_ptr) {
+    int fd_conexion = *(int*) fd_conexion_ptr;
+    free(fd_conexion_ptr);
+
+    t_paquete* paquete = paquete_recv(fd_conexion);
+    if(paquete->codigo_operacion != HANDSHAKE) {
+        // TODO manejar error
+    } else (
+        t_handshake* handshake = handshake_deserializar(paquete->buffer);
+        switch (handshake->codigo_modulo) 
+        {
+        case KERNEL_SCHEDULER:
+            atender_kernel_scheduler(fd_conexion);
+            break;
+        
+        case SWAP:
+            atender_swap(fd_conexion);
+            break;
+        
+        case CPU:
+            atender_cpu(fd_conexion);
+            break;
+
+        case MEMORY_STICK:
+            atender_memory_stick(fd_conexion);
+            break;
+
+        default:
+            // TODO enviar respuesta de error
+            break;
+        }
+    )
+}
