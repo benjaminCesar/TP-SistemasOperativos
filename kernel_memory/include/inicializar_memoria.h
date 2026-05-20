@@ -13,6 +13,8 @@ void inicializar_configs(char* path_config);
 void inicializar_estructuras_memoria();
 void iniciar_servidor_memoria();
 void atender_conexiones_memoria();
+void inicializar_listas_con_mutex();
+void terminar_colas_con_mutex();
 
 // void inicializarMemoriaUsuario();
 // void liberarMemoriaUsuario();

@@ -1,4 +1,4 @@
-#include "../include/inicializar_memoria.h"
+#include "../include/memoria.h"
 
 int main(int argc, char* argv[]) {
     inicializar_memoria(argv[1]);

@@ -7,6 +7,7 @@ void inicializar_memoria(char* path_config)
     // imprimir_config();
     //inicializar_estructuras_memoria();
     iniciar_servidor_memoria();
+    inicializar_listas_con_mutex();
     // inicializarMemoriaUsuario();
     // inicializarParticiones();   
     
@@ -35,11 +36,8 @@ void inicializar_logs() {
     }
 }
 
-// void inicializar_estructuras_memoria() { // TODO - CHECK 3
-//     lista_cpus   = list_create();
-//     lista_sticks = list_create();
-//     pthread_mutex_init(&mutex_cpus,   NULL);
-//     pthread_mutex_init(&mutex_sticks, NULL);
+// void inicializar_estructuras_memoria() { 
+    
 // }
 
 void iniciar_servidor_memoria() {
@@ -66,6 +64,18 @@ void atender_conexiones_memoria() {
     }
 }
 
+void inicializar_listas_con_mutex()
+{
+    lista_cpus = inicializarListaYSemaforo(); // Lista de t_cpu*
+    lista_sticks = inicializarListaYSemaforo(); // Lista de t_sticks*
+}
+
+void terminar_colas_con_mutex()
+{
+    destruirListaYSemaforo(lista_cpus);
+    destruirListaYSemaforo(lista_sticks);
+}
+
 // ─────────────────────────────────────────
 // void inicializar_memoria_usuario() {
 //     // Por ahora vacío — acá irá la inicialización
@@ -78,7 +88,8 @@ void atender_conexiones_memoria() {
 //     liberar_conexion(fd_scheduler);
 //     liberar_conexion(fd_cpu);
 //     liberar_conexion(fd_memory_sticks);
-//     //destruir_memoria_sistema(memoria_sistema);
+//     destruir_memoria_sistema(memoria_sistema);
+//     terminar_colas_con_mutex();
 //     config_destroy(kernel_memory_config);
 //     log_destroy(memoria_logger);
 // }
