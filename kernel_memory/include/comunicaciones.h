@@ -1,9 +1,10 @@
 #ifndef COMUNICACIONES_H
 #define COMUNICACIONES_H
 
-#include "gestor_memoria.h"
+#include "globals.h"
 #include <tads/handshake.h>
 #include <tads/paquete.h>
+#include <unistd.h>
 
 // Funciones declaradas en gestion_memoria que comunicaciones necesita
 void registrar_stick(int fd_cliente, uint32_t tamanio);

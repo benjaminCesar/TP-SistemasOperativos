@@ -4,9 +4,10 @@
 */
 #ifndef TADS_BUFFER_H_
 #define TADS_BUFFER_H_
-
+#include <stdint.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 
 // escribir definiciones aqui
 typedef struct {

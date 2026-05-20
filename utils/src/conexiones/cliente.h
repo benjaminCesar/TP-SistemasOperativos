@@ -3,6 +3,11 @@
 
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <errno.h>
+#include <unistd.h>
 #include "commons/log.h"
 
 int crear_conexion(char *ip, char* puerto, t_log* logger);

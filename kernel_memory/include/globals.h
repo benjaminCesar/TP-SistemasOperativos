@@ -21,5 +21,15 @@ extern t_km_config config_km;
 extern t_log* logger;
 extern t_config* config;
 
+/* Estructura para lista de las colas de estados */
+// typedef struct 
+// {
+//     t_list* lista; 
+//     pthread_mutex_t mutex;
+// }t_lista;
+
+// extern t_lista*          lista_cpus;
+// extern t_lista*          lista_sticks;
+
 
 #endif

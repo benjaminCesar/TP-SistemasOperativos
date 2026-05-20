@@ -26,7 +26,7 @@ t_buffer *handshake_serializar(t_handshake *handshake) {
 
 // Devuelve memoria que luego tendra que ser liberada con handshake_destroy
 t_handshake *handshake_deserializar(t_buffer *buffer) {
-  t_codigo_modulo cod_mod
-  buffer_read(buffer, &cod_mod, siezeof(t_codigo_modulo));
+  t_codigo_modulo cod_mod;
+  buffer_read(buffer, &cod_mod, sizeof(t_codigo_modulo));
   return handshake_create(cod_mod);
 }
