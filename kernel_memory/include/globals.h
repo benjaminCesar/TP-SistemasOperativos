@@ -1,8 +1,18 @@
 #ifndef KM_GLOBALS_H_
 #define KM_GLOBALS_H_
 
+#include <stdint.h>
+#include <sys/socket.h>
+#include <pthread.h>
+
+#include <commons/string.h>
 #include <commons/config.h>
 #include <commons/log.h>
+
+#include <utils/hello.h>
+#include <conexiones/servidor.h>
+#include <tads/paquete.h>
+#include <tads/handshake.h>
 
 extern int variable_global;
 

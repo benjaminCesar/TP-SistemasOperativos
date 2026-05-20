@@ -20,9 +20,9 @@ void paquete_destroy(t_paquete *paquete) {
 }
 
 int paquete_send(t_paquete *paquete, int socket) {
-  uint32_t size = paquete->buffer->size + sizeof(t_codigo_operacion) + sizeof(uint32_t);
+  uint32_t total = paquete->buffer->size + sizeof(t_codigo_operacion) + sizeof(uint32_t);
   // stream temporal para agregar lo que se desea enviar
-  void* a_enviar = paquete_serializar(paquete, size);
+  void* a_enviar = paquete_serializar(paquete, total);
   int err = send(socket, a_enviar, total, 0);
   free(a_enviar);
   return err;
@@ -39,7 +39,7 @@ t_paquete* paquete_recv(int socket) {
   // Después ya podemos recibir el buffer. Primero su tamaño para crear el buffer y luego su contenido
   recv(socket, &(buffer_size), sizeof(uint32_t), 0);
   paquete->buffer = buffer_create(buffer_size);
-  recv(socket, paquete->buffer->stream, buffer->size, 0);
+  recv(socket, paquete->buffer->stream, paquete->buffer->size, 0);
 
   return paquete;
 }
@@ -48,17 +48,17 @@ t_paquete* paquete_recv(int socket) {
 
 // Se utiliza en paquete_enviar. Genera el void* para el send
 void *paquete_serializar(t_paquete *paquete, uint32_t size) {
-  void *stream = malloc(size)
+  void *stream = malloc(size);
   int offset = 0;
 
   // Agregamos el codigo operacion
-  memcpy(a_enviar + offset, &(paquete->codigo_operacion), sizeof(t_codigo_operacion));
+  memcpy(stream + offset, &(paquete->codigo_operacion), sizeof(t_codigo_operacion));
   offset += sizeof(t_codigo_operacion);
   // Agregamos el size del stream del buffer
-  memcpy(a_enviar + offset, &(paquete->buffer->size), sizeof(uint32_t));
+  memcpy(stream + offset, &(paquete->buffer->size), sizeof(uint32_t));
   offset += sizeof(uint32_t);
   // Agregamos el stream (contenido) del buffer
-  memcpy(a_enviar + offset, paquete->buffer->stream, paquete->buffer->size);
+  memcpy(stream + offset, paquete->buffer->stream, paquete->buffer->size);
   
   return stream;
 }
@@ -68,7 +68,7 @@ t_list *paquete_deserializar(t_buffer *buffer) {
   t_list *valores = list_create();
   uint32_t tamanio;
   
-  while(offset < buffe->size) {
+  while(buffer->offset < buffer->size) {
     memcpy(&tamanio, buffer + buffer->offset, sizeof(uint32_t));
     buffer->offset += sizeof(uint32_t);
     char* valor = malloc(tamanio);
@@ -76,6 +76,7 @@ t_list *paquete_deserializar(t_buffer *buffer) {
     buffer->offset += tamanio;
     list_add(valores, valor);
   }
+  return valores;
 }
 
 // Utilizar cuando el codigo_operacion sea PAQUETE

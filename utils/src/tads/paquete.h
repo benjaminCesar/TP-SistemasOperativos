@@ -7,6 +7,9 @@
 
 #include <stdlib.h>
 #include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#include <sys/socket.h>
 #include "tads/buffer.h"
 #include "commons/collections/list.h"
 

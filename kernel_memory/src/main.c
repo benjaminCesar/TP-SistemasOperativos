@@ -1,9 +1,8 @@
-#include <utils/hello.h>
-#include <conexiones/servidor.h>
-#include <tads/paquete.h>
-#include <tads/handshake.h>
 #include "../include/globals.h"
-
+#include "../include/atencion_cpu.h"
+#include "../include/atencion_swap.h"
+#include "../include/atencion_ks.h"
+#include "../include/atencion_ms.h"
 
 void cargar_configuracion(char* path_config);
 void* atender_cliente(void* fd_conexion_ptr);
@@ -59,11 +58,18 @@ void* atender_cliente(void* fd_conexion_ptr) {
     free(fd_conexion_ptr);
 
     t_paquete* paquete = paquete_recv(fd_conexion);
+    if(paquete == NULL) return NULL;
     if(paquete->codigo_operacion != HANDSHAKE) {
-        // TODO manejar error
-    } else (
+        // TODO verificar si se debe enviar un mensaje a fd_conexion
+        paquete_destroy(paquete);
+        return NULL;
+    } else {
         t_handshake* handshake = handshake_deserializar(paquete->buffer);
-        switch (handshake->codigo_modulo) 
+        t_codigo_modulo codigo_modulo = handshake->codigo_modulo;
+        handshake_destroy(handshake);
+        paquete_destroy(paquete);        
+
+        switch (codigo_modulo) 
         {
         case KERNEL_SCHEDULER:
             atender_kernel_scheduler(fd_conexion);
@@ -82,8 +88,11 @@ void* atender_cliente(void* fd_conexion_ptr) {
             break;
 
         default:
-            // TODO enviar respuesta de error
+            uint8_t respuesta = 0;
+	        send(fd_conexion, &respuesta, sizeof(uint8_t), 0);
+            return NULL;
             break;
         }
-    )
+    }
+    return NULL;
 }

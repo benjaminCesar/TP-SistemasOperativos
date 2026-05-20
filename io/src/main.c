@@ -1,7 +1,7 @@
-#include <utils/hello.h>
 #include "../include/globals.h"
 
 void cargar_configuracion(char* path_config);
+void finalizar_modulo();
 
 /*
 MODULO: IO
@@ -17,7 +17,24 @@ int main(int argc, char* argv[]) {
         config_destroy(config);
         abort();
     }
+
+    uint8_t respuesta = 0;
+    ks_cliente = crear_conexion(config_io.ip_ks, config_io.puerto_ks, logger);
+    t_handshake* ks_handshake = handshake_create(IO);
+    t_paquete* handshake_paquete = paquete_create(HANDSHAKE, handshake_serializar(ks_handshake));
+    paquete_send(handshake_paquete, ks_cliente);
+    paquete_destroy(handshake_paquete);
+    handshake_destroy(ks_handshake);
+    recv(ks_cliente, &respuesta, sizeof(uint8_t), MSG_WAITALL);
+    if(!respuesta) {
+        liberar_conexion(ks_cliente);
+        finalizar_modulo();
+        abort();
+    }
+    log_info(logger, "## Conectado a Kernel Scheduler");
     
+    sleep(20);
+    finalizar_modulo();
     return 0;
 }
 
@@ -32,4 +49,10 @@ void cargar_configuracion(char* path_config) {
 
     config_io.ip_ks     = config_get_string_value(config, "IP_KS");
     config_io.puerto_ks = config_get_string_value(config, "PUERTO_KS");
+}
+
+void finalizar_modulo() {
+    config_destroy(config);
+
+    log_destroy(logger);
 }

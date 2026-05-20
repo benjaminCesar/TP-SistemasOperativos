@@ -3,7 +3,7 @@
 int iniciar_servidor(char* puerto, t_log* logger) {
   int fd_escucha, err;
 
-  struct addrinfo hints, *server_info, *p;
+  struct addrinfo hints, *server_info;
 
   memset(&hints, 0, sizeof(hints));
   hints.ai_family = AF_INET;

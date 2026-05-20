@@ -7,7 +7,8 @@
 
 #include <stdlib.h>
 #include <stdio.h>
-#include "tads/buffer.h"
+#include <stdint.h>
+#include "./buffer.h"
 
 // escribir definiciones aqui
 typedef enum {
