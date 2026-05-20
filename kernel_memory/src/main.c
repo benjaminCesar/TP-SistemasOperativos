@@ -6,6 +6,7 @@
 
 void cargar_configuracion(char* path_config);
 void* atender_cliente(void* fd_conexion_ptr);
+void finalizar_modulo();
 
 /*
 MODULO: KERNEL_MEMORY
@@ -21,7 +22,10 @@ int main(int argc, char* argv[]) {
         abort();
     }
 
-    int fd_escucha = iniciar_servidor(config_km.puerto_escucha, logger);
+    log_debug(logger, "Aguardando inicio de servidor");
+    do {
+        fd_escucha = iniciar_servidor(config_km.puerto_escucha, logger);
+    } while (fd_escucha < 0);
     while (1) {
         pthread_t thread;
         int *fd_conexion_ptr = malloc(sizeof(int));
@@ -33,6 +37,8 @@ int main(int argc, char* argv[]) {
         pthread_detach(thread);
     }
 
+    close(fd_escucha);
+    finalizar_modulo();
     return 0;
 }
 
@@ -58,10 +64,12 @@ void* atender_cliente(void* fd_conexion_ptr) {
     free(fd_conexion_ptr);
 
     t_paquete* paquete = paquete_recv(fd_conexion);
-    if(paquete == NULL) return NULL;
+    if(paquete == NULL) { close(fd_conexion); return NULL; }
     if(paquete->codigo_operacion != HANDSHAKE) {
         // TODO verificar si se debe enviar un mensaje a fd_conexion
+        log_debug(logger, "Codigo de operacion invalido: %d", paquete->codigo_operacion);
         paquete_destroy(paquete);
+        close(fd_conexion);
         return NULL;
     } else {
         t_handshake* handshake = handshake_deserializar(paquete->buffer);
@@ -90,9 +98,17 @@ void* atender_cliente(void* fd_conexion_ptr) {
         default:
             uint8_t respuesta = 0;
 	        send(fd_conexion, &respuesta, sizeof(uint8_t), 0);
+            close(fd_conexion);
             return NULL;
             break;
         }
     }
+    close(fd_conexion);
     return NULL;
+}
+
+void finalizar_modulo() {
+    
+    log_destroy(logger);
+    config_destroy(config);
 }

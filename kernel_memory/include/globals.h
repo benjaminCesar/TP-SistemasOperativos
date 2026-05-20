@@ -30,6 +30,6 @@ typedef struct {
 extern t_km_config config_km;
 extern t_log* logger;
 extern t_config* config;
-
+extern int fd_escucha;
 
 #endif

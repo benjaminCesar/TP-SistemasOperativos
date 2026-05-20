@@ -30,5 +30,7 @@ extern t_ms_config config_ms;
 extern t_log* logger;
 extern t_config* config;
 extern int km_cliente;
+extern int fd_escucha;
+extern int ms_tamanio;
 
 #endif

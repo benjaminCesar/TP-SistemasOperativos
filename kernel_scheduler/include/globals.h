@@ -33,5 +33,6 @@ extern t_ks_config config_ks;
 extern t_log* logger;
 extern t_config* config;
 extern int km_cliente;
+extern int fd_escucha;
 
 #endif

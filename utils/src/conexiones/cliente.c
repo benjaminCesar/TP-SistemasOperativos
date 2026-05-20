@@ -13,7 +13,7 @@ int crear_conexion(char *ip, char* puerto, t_log* logger) {
   err = getaddrinfo(ip, puerto, &hints, &server_info);
   if (err != 0) {
     log_error(logger, "getaddrinfo: %s", gai_strerror(err));
-    abort();
+    return -1; // Manejar el error en el caller
   }
 
   // Ahora vamos a crear el socket.
@@ -23,7 +23,7 @@ int crear_conexion(char *ip, char* puerto, t_log* logger) {
   if (socket_cliente == -1) {
     log_error(logger, "socket: %s", strerror(errno));
     freeaddrinfo(server_info);
-    abort();
+    return -1; // Manejar el error en el caller
   }
 
   // Ahora que tenemos el socket, vamos a conectarlo
@@ -32,7 +32,7 @@ int crear_conexion(char *ip, char* puerto, t_log* logger) {
     log_error(logger, "connect: %s", strerror(errno));
     close(socket_cliente);
     freeaddrinfo(server_info);
-    abort();
+    return -1; // Manejar el error en el caller
   }
 
   freeaddrinfo(server_info);
