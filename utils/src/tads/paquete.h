@@ -19,6 +19,13 @@
 typedef enum {
   PAQUETE,
   HANDSHAKE,
+  
+  IO_SLEEP_REQUEST,
+  IO_STDIN_REQUEST,
+  IO_STDOUT_REQUEST,
+
+  IO_STDIN_RESPONSE,
+  IO_FIN_RESPONSE,
   // ... otros códigos que vayamos agregando
 } t_codigo_operacion;
 
