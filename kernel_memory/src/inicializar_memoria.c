@@ -68,12 +68,14 @@ void inicializar_listas_con_mutex()
 {
     lista_cpus = inicializarListaYSemaforo(); // Lista de t_cpu*
     lista_sticks = inicializarListaYSemaforo(); // Lista de t_sticks*
+    lista_procesos = inicializarListaYSemaforo(); // Lista de procsos en memoria
 }
 
 void terminar_colas_con_mutex()
 {
     destruirListaYSemaforo(lista_cpus);
     destruirListaYSemaforo(lista_sticks);
+    destruirListaYSemaforo(lista_procesos);
 }
 
 // ─────────────────────────────────────────

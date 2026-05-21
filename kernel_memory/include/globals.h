@@ -26,6 +26,17 @@ typedef struct {
     int id;
 }t_memory_stick;
 
+typedef struct {
+    uint32_t pid;
+    char* path_instrucciones;
+    // Registros CPU
+    uint32_t PC;
+    uint8_t  AX, BX, CX, DX;
+    uint32_t EAX, EBX, ECX, EDX;
+    uint32_t SI, DI;
+    // Tabla de segmentos — Check 3
+} t_proceso;
+
 /* Estructura para lista segura */
  typedef struct 
 {
@@ -40,8 +51,13 @@ extern t_config* config;
 
 extern t_lista* lista_cpus;
 extern t_lista* lista_sticks;
+extern t_lista* lista_procesos;
 
 extern uint32_t tamanio_memoria_total; // Contador global de bytes disponibles
 extern int fd_kernel_scheduler;        // Socket para avisarle al Scheduler (se setea cuando él se conecta)
+
+extern int fd_swap;
+extern int swap_block_size;
+extern int swap_tam_total;
 
 #endif

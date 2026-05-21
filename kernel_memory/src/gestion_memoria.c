@@ -1,5 +1,7 @@
 #include "../include/gestion_memoria.h"
 
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% INICIALIZACION Y FUNCIONES LISTA %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
 //Inicializar lista y su semaforo
 t_lista* inicializarListaYSemaforo()
 {
@@ -35,6 +37,8 @@ void agregar_a_lista(t_lista* lista, void* elemento) {
     list_add(lista->lista, elemento);
     pthread_mutex_unlock(&lista->mutex);
 }
+
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%STICKS%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 void registrar_stick(int fd, uint32_t tamanio) {
     t_memory_stick* stick = malloc(sizeof(t_memory_stick));
@@ -94,4 +98,21 @@ void desconectar_stick(int fd) {
         paquete_destroy(paquete);
     }
     log_info(logger, "## Memory Stick desconectada - FD: %d. Memoria corrupta.", fd);
+}
+
+
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%PROCESO%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+void crear_proceso(uint32_t pid, char* path_instrucciones) {
+    t_proceso* proceso = malloc(sizeof(t_proceso));
+    proceso->pid = pid;
+    proceso->path_instrucciones = strdup(path_instrucciones);
+    proceso->PC = 0;
+    proceso->AX = proceso->BX = proceso->CX = proceso->DX = 0;
+    proceso->EAX = proceso->EBX = proceso->ECX = proceso->EDX = 0;
+    proceso->SI = proceso->DI = 0;
+    
+    agregar_a_lista(lista_procesos, proceso);
+    
+    log_info(logger, "## PID: %u - Proceso Creado", pid);
 }

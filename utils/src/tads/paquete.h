@@ -17,7 +17,17 @@
 typedef enum {
   PAQUETE,
   HANDSHAKE,
-  // ... otros códigos que vayamos agregando
+
+  //MEMORY-SCHEDULER
+  MEMORIA_OK,
+  MEMORIA_ERROR,
+  MEMORIA_AMPLIADA,
+  MEMORIA_CORRUPTA,
+
+  //SCHEDULER-MEMORY
+  INICIAR_PROCESO,
+  FINALIZAR_PROCESO,
+
 } t_codigo_operacion;
 
 typedef struct {
