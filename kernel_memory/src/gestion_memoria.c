@@ -101,7 +101,7 @@ void desconectar_stick(int fd) {
 }
 
 
-//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%PROCESO%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%KERNEL%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 void crear_proceso(uint32_t pid, char* path_instrucciones) {
     t_proceso* proceso = malloc(sizeof(t_proceso));
@@ -115,4 +115,43 @@ void crear_proceso(uint32_t pid, char* path_instrucciones) {
     agregar_a_lista(lista_procesos, proceso);
     
     log_info(logger, "## PID: %u - Proceso Creado", pid);
+}
+
+
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%CPU%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+char* obtener_instruccion(char* path, uint32_t pc) {
+    FILE* archivo = fopen(path, "r");
+    if (!archivo) return NULL;
+
+    char* linea = NULL;
+    size_t len = 0;
+    uint32_t linea_actual = 0;
+
+    while (getline(&linea, &len, archivo) != -1) {
+        if (linea_actual == pc) {
+            fclose(archivo);
+            linea[strcspn(linea, "\n")] = '\0';
+            return linea;
+        }
+        linea_actual++;
+    }
+
+    free(linea);
+    fclose(archivo);
+    return NULL;
+}
+
+t_proceso* buscar_proceso_por_pid(uint32_t pid) {
+    pthread_mutex_lock(&lista_procesos->mutex);
+    t_proceso* encontrado = NULL;
+    for (int i = 0; i < list_size(lista_procesos->lista); i++) {
+        t_proceso* p = list_get(lista_procesos->lista, i);
+        if (p->pid == pid) {
+            encontrado = p;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&lista_procesos->mutex);
+    return encontrado;
 }

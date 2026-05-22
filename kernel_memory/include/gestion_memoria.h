@@ -29,4 +29,12 @@ void desconectar_stick(int fd);
 void crear_proceso(uint32_t pid, char* path_instrucciones);
 
 
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%CPU%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+//char* obtener_instruccion(int pid, int pc);
+char* obtener_instruccion(char* path, uint32_t pc);
+
+t_proceso* buscar_proceso_por_pid(uint32_t pid);
+
+
 #endif
