@@ -113,7 +113,7 @@ int crear_proceso(uint32_t pid, char* path_instrucciones) {
     
     agregar_a_lista(lista_procesos, proceso);
     
-    return 0;
+    return 0; // TODO Check 3 - Retornar -1 o -2 según el tipo de error
 }
 
 int finalizar_proceso(uint32_t pid) {
@@ -132,11 +132,12 @@ int finalizar_proceso(uint32_t pid) {
         t_proceso* proceso = list_remove(lista_procesos->lista, posicion);
         free(proceso->path_instrucciones);
         free(proceso);
+        pthread_mutex_unlock(&lista_procesos->mutex);
+        return 0;
     }
     
     pthread_mutex_unlock(&lista_procesos->mutex);
-
-    return 0;
+    return -1;
 }
 
 

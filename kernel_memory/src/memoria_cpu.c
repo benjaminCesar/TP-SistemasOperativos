@@ -65,7 +65,7 @@ void* atender_peticiones_cpu(void* args) {
                     break;
                 }
 
-                //log_info(logger, "## PID: %u - Obtener contexto: %u - Contexto: %s", pid, contexto);
+                //TODO Check 3 - Mandar también la tabla de segmentos asociada al proceso
 
                 uint32_t tam = sizeof(uint32_t)  // PC
                                 + sizeof(uint8_t)   // AX
@@ -95,6 +95,7 @@ void* atender_peticiones_cpu(void* args) {
                 respuesta = paquete_create(RECEPCION_CONTEXTO, buffer);
                 paquete_send(respuesta, fd_cpu);
                 paquete_destroy(respuesta);
+                log_debug(logger, "## PID: %u - Contexto enviado a CPU", pid);
                 break;
             }
 
@@ -106,6 +107,8 @@ void* atender_peticiones_cpu(void* args) {
                     paquete_destroy(paquete);
                     break;
                 }
+
+                //TODO Check 3 - Recibir también la tabla de segmentos asociada al proceso
 
                 proceso->PC  = buffer_read_uint32(paquete->buffer);
                 proceso->AX  = buffer_read_uint8(paquete->buffer);
@@ -124,6 +127,7 @@ void* atender_peticiones_cpu(void* args) {
                 respuesta = paquete_create(MEMORIA_OK, buffer);
                 paquete_send(respuesta, fd_cpu);
                 paquete_destroy(respuesta);
+                log_debug(logger, "## PID: %u - Contexto guardado", pid);
                 break;
             }
 

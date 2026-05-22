@@ -54,7 +54,11 @@ void *atender_memoria_scheduler(void *args){
             paquete_destroy(paquete);
     
             log_info(logger, "## PID: %u - Lectura - Dir. Física: %u - Tamaño: %u", pid, dir_logica, tamanio);
-            // TODO Check 3: traducción dirección lógica → física y lectura real
+            // TODO Check 3: Traducir dirección lógica → física (MMU)
+            // Determinar en qué stick cae esa dirección
+            // Mandar el pedido al stick correspondiente via su fd en lista_sticks
+            // Recibir la respuesta y devolvérsela al Scheduler
+            
             buffer = buffer_create(0);
             respuesta = paquete_create(MEMORIA_OK, buffer);
             paquete_send(respuesta, fd_kernel);
@@ -70,7 +74,11 @@ void *atender_memoria_scheduler(void *args){
             paquete_destroy(paquete);
                 
             log_info(logger, "## PID: %u - Escritura - Dir. Física: %u - Tamaño: %u", pid, dir_logica, tamanio);
-            // TODO Check 3: traducción dirección lógica → física y escritura real
+            // TODO Check 3: Traducir dirección lógica → física (MMU)
+            // Determinar en qué stick cae esa dirección
+            // Mandar el pedido al stick correspondiente via su fd en lista_sticks
+            // Recibir la respuesta y devolvérsela al Scheduler
+
             buffer = buffer_create(0);
             respuesta = paquete_create(MEMORIA_OK, buffer);
             paquete_send(respuesta, fd_kernel);
