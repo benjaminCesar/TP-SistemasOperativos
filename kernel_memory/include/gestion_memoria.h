@@ -26,7 +26,9 @@ void desconectar_stick(int fd);
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%PROCESO%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-void crear_proceso(uint32_t pid, char* path_instrucciones);
+int crear_proceso(uint32_t pid, char* path_instrucciones);
+
+int finalizar_proceso(uint32_t pid);
 
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%CPU%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

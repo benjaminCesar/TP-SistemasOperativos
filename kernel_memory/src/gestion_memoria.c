@@ -45,17 +45,16 @@ void registrar_stick(int fd, uint32_t tamanio) {
     stick->fd = fd;
     stick->tamanio = tamanio;
 
-    // Agregar a la lista y aumentar tamaño de memoria
+    // Agrego a la lista y aumento tamaño de memoria
     pthread_mutex_lock(&lista_sticks->mutex);
     stick->id = list_size(lista_sticks->lista);
     list_add(lista_sticks->lista, stick);
     tamanio_memoria_total += tamanio;
     pthread_mutex_unlock(&lista_sticks->mutex);
 
-    log_info(logger, "## Memory Stick %d conectada (%u bytes). Memoria total actual: %u bytes", 
-             stick->id, tamanio, tamanio_memoria_total);
+    log_info(logger, "## Memory Stick %d conectada (%u bytes). Memoria total actual: %u bytes", stick->id, tamanio, tamanio_memoria_total);
 
-    // Notificar al Kernel Scheduler
+    // Notifico al Kernel Scheduler
     if (fd_kernel_scheduler != -1) {
         t_buffer* buffer = buffer_create(sizeof(uint32_t));
         buffer_add_uint32(buffer, tamanio_memoria_total);
@@ -103,7 +102,7 @@ void desconectar_stick(int fd) {
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%KERNEL%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-void crear_proceso(uint32_t pid, char* path_instrucciones) {
+int crear_proceso(uint32_t pid, char* path_instrucciones) {
     t_proceso* proceso = malloc(sizeof(t_proceso));
     proceso->pid = pid;
     proceso->path_instrucciones = strdup(path_instrucciones);
@@ -114,7 +113,30 @@ void crear_proceso(uint32_t pid, char* path_instrucciones) {
     
     agregar_a_lista(lista_procesos, proceso);
     
-    log_info(logger, "## PID: %u - Proceso Creado", pid);
+    return 0;
+}
+
+int finalizar_proceso(uint32_t pid) {
+    pthread_mutex_lock(&lista_procesos->mutex);
+    
+    int posicion = -1;
+    for (int i = 0; i < list_size(lista_procesos->lista); i++) {
+        t_proceso* p = list_get(lista_procesos->lista, i);
+        if (p->pid == pid) {
+            posicion = i;
+            break;
+        }
+    }
+    
+    if (posicion != -1) {
+        t_proceso* proceso = list_remove(lista_procesos->lista, posicion);
+        free(proceso->path_instrucciones);
+        free(proceso);
+    }
+    
+    pthread_mutex_unlock(&lista_procesos->mutex);
+
+    return 0;
 }
 
 
@@ -141,6 +163,8 @@ char* obtener_instruccion(char* path, uint32_t pc) {
     fclose(archivo);
     return NULL;
 }
+
+
 
 t_proceso* buscar_proceso_por_pid(uint32_t pid) {
     pthread_mutex_lock(&lista_procesos->mutex);
