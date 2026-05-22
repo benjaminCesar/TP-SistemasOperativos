@@ -27,10 +27,57 @@ void *atender_memoria_scheduler(void *args){
             
             t_buffer* buffer = buffer_create(0);
             t_paquete* respuesta = paquete_create(MEMORIA_OK, buffer);
-            paquete_send(respuesta, fd_kernel_scheduler);
+            paquete_send(respuesta, fd_kernel);
             paquete_destroy(respuesta);
             break;
         }
+
+        case LEER_MEMORIA: {
+            uint32_t pid, dir_logica, tamanio;
+            buffer_read(paquete->buffer, &pid, sizeof(uint32_t));
+            buffer_read(paquete->buffer, &dir_logica, sizeof(uint32_t));
+            buffer_read(paquete->buffer, &tamanio, sizeof(uint32_t));
+            paquete_destroy(paquete);
+    
+            log_info(logger, "## PID: %u - Lectura - Dir. Física: %u - Tamaño: %u", pid, dir_logica, tamanio);
+            // TODO Check 3: traducción dirección lógica → física y lectura real
+            t_buffer* buffer = buffer_create(0);
+            t_paquete* respuesta = paquete_create(MEMORIA_OK, buffer);
+            paquete_send(respuesta, fd_kernel);
+            paquete_destroy(respuesta);
+            break;
+        }
+
+        case ESCRIBIR_MEMORIA: {
+            uint32_t pid, dir_logica, tamanio;
+            buffer_read(paquete->buffer, &pid, sizeof(uint32_t));
+            buffer_read(paquete->buffer, &dir_logica, sizeof(uint32_t));
+            buffer_read(paquete->buffer, &tamanio, sizeof(uint32_t));
+            paquete_destroy(paquete);
+                
+            log_info(logger, "## PID: %u - Escritura - Dir. Física: %u - Tamaño: %u", pid, dir_logica, tamanio);
+            // TODO Check 3: traducción dirección lógica → física y escritura real
+            t_buffer* buffer = buffer_create(0);
+            t_paquete* respuesta = paquete_create(MEMORIA_OK, buffer);
+            paquete_send(respuesta, fd_kernel);
+            paquete_destroy(respuesta);
+            break;
+        }
+
+        case CREAR_SEGMENTO: {
+            uint32_t pid, id_segmento, tamanio;
+            buffer_read(paquete->buffer, &pid, sizeof(uint32_t));
+            buffer_read(paquete->buffer, &id_segmento, sizeof(uint32_t));
+            buffer_read(paquete->buffer, &tamanio, sizeof(uint32_t));
+            paquete_destroy(paquete);
+
+            // TODO Check 3: Verificar espacio y crear segmento real
+            t_buffer* buffer = buffer_create(0);
+            t_paquete* respuesta = paquete_create(MEMORIA_OK, buffer);
+            paquete_send(respuesta, fd_kernel);
+            paquete_destroy(respuesta);
+            break;
+        } 
 
     // case FINALIZAR_PROCESO:
     // {
