@@ -19,6 +19,10 @@
 typedef enum {
   PAQUETE,
   HANDSHAKE,
+  PID,
+  INTERRUPCION,
+  CONTEXTO_EJECUCION,
+  INSTRUCCION_A_INTERPRETAR,
   // ... otros códigos que vayamos agregando
 } t_codigo_operacion;
 
