@@ -1,6 +1,9 @@
 #include "../include/globals.h"
+#include "../include/escuchar_ks.h"
+#include "../include/escuchar_km.h"
 
 void cargar_configuracion(char* path_config);
+void iniciar_logger();
 void conectarse_a_kernel_scheduler();
 void conectarse_a_kernel_memory();
 void finalizar_modulo();
@@ -11,30 +14,27 @@ MODULO: CPU
 	CLIENTE DE: KERNEL_SCHEDULER, KERNEL_MEMORY, MEMORY_STICKs
 */
 int main(int argc, char* argv[]) {
-    int identificador = atoi(argv[2]);
-    //cargar_configuracion(argv[1]);
-    cargar_configuracion("./cpu.config");
+    cpu_id = atoi(argv[2]);
 
-    char log_path[20];
-    char log_name[20];
-    sprintf(log_path, "./cpu_%d.log", identificador);
-    sprintf(log_name, "CPU N°%d", identificador);
-    logger = log_create(log_path, log_name, 1, log_level_from_string(config_cpu.log_level));
-    if (logger == NULL) {
-        fprintf(stderr, "Error: no se inicio el log correctamente");
-        config_destroy(config);
-        abort();
-    }
+    cargar_configuracion(argv[1]);
+    iniciar_logger();
+
+    // TODO definir estructuras de datos necesarias para el modulo CPU
+    // TODO inicializar estructuras de datos necesarias para el modulo CPU
 
     //conectar a kernel_scheduler
     conectarse_a_kernel_scheduler();
     log_debug(logger, "Conectado a Kernel Scheduler");
+    send(ks_cliente, &cpu_id, sizeof(cpu_id), 0); // Se envia CPU Id a KERNEL_SCHEDULER
 
     //conectar a kernel_memory
     conectarse_a_kernel_memory();
     log_debug(logger, "Conectado a Kernel Memory");
+    send(km_cliente, &cpu_id, sizeof(cpu_id), 0); // Se envia CPU Id a KERNEL_SCHEDULER
 
-   //Como reconocer los distintos memory sticks que se pueden ir conectando en medio de la ejecucion?? Y conectarse a ellos??
+    //Como reconocer los distintos memory sticks que se pueden ir conectando en medio de la ejecucion?? Y conectarse a ellos??
+    // Ver para Checkpoint-3
+    /*
     uint8_t ms_respuesta = 0;
     ms_cliente = crear_conexion(config_cpu.ip_ms, config_cpu.puerto_ms, logger);
     t_handshake* ms_handshake = handshake_create(CPU);
@@ -49,6 +49,24 @@ int main(int argc, char* argv[]) {
         liberar_conexion(ms_cliente);
         finalizar_modulo();
         abort();
+    }
+    */
+
+    cpu_estado = estado_cpu_create();
+
+    // Hilo de escucha de KERNEL_SCHEDULER
+    pthread_t hilo_escucha_ks;
+    pthread_create(&hilo_escucha_ks, NULL, (void*) escuchar_ks, NULL);
+    pthread_detach(hilo_escucha_ks);
+
+    // Hilo de escucha de KERNEL_MEMORY
+    pthread_t hilo_escucha_km;
+    pthread_create(&hilo_escucha_km, NULL, (void*) escuchar_km, NULL);
+    pthread_detach(hilo_escucha_km);
+
+    // Ciclo de vida del modulo CPU
+    while(1) {
+        ciclo_instruccion();
     }
 
     sleep(20);
@@ -75,6 +93,19 @@ void cargar_configuracion(char* path_config) {
     config_cpu.puerto_ms = config_get_string_value(config, "PUERTO_MS");
 }
 
+void iniciar_logger() {
+    char log_path[20];
+    char log_name[20];
+    sprintf(log_path, "./cpu_%d.log", cpu_id);
+    sprintf(log_name, "CPU N°%d", cpu_id);
+    logger = log_create(log_path, log_name, 1, log_level_from_string(config_cpu.log_level));
+    if (logger == NULL) {
+        fprintf(stderr, "Error: no se inicio el log correctamente");
+        config_destroy(config);
+        abort();
+    }
+}
+
 void conectarse_a_kernel_scheduler() {
     uint8_t respuesta = 0;
 
@@ -85,7 +116,7 @@ void conectarse_a_kernel_scheduler() {
 
     t_handshake* ks_handshake = handshake_create(CPU);
     t_paquete* ks_handshake_paquete = paquete_create(HANDSHAKE, handshake_serializar(ks_handshake));
-    
+
     int err = paquete_send(ks_handshake_paquete, ks_cliente);
     handshake_destroy(ks_handshake);
     paquete_destroy(ks_handshake_paquete);
@@ -124,7 +155,7 @@ void conectarse_a_kernel_memory() {
 
     t_handshake* km_handshake = handshake_create(CPU);
     t_paquete* km_handshake_paquete = paquete_create(HANDSHAKE, handshake_serializar(km_handshake));
-    
+
     int err = paquete_send(km_handshake_paquete, km_cliente);
     handshake_destroy(km_handshake);
     paquete_destroy(km_handshake_paquete);
@@ -154,7 +185,9 @@ void conectarse_a_kernel_memory() {
 }
 
 void finalizar_modulo() {
-    config_destroy(config);
+    estado_cpu_destroy(cpu_estado);
+    
 
-    log_destroy(logger);
+    log_destroy(logger);   
+    config_destroy(config);
 }

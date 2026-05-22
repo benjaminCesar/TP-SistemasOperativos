@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <sys/socket.h>
+#include <pthread.h>
 
 #include <commons/string.h>
 #include <commons/config.h>
@@ -12,9 +13,11 @@
 #include <conexiones/cliente.h>
 #include <tads/paquete.h>
 #include <tads/handshake.h>
+#include <tads/pid.h>
+
+#include "./tads_locales/estado_cpu.h"
 
 extern int variable_global;
-
 typedef struct {
     char* log_level;
 
@@ -27,8 +30,11 @@ typedef struct {
 } t_cpu_config;
 
 extern t_cpu_config config_cpu;
+extern t_estado_cpu* cpu_estado;
+
 extern t_log* logger;
 extern t_config* config;
+extern int cpu_id;
 extern int ks_cliente;
 extern int km_cliente;
 extern int ms_cliente; // Variable temporal, ya que los ms_cliente seran dinamicos. Pueden conectarse en tiempo de ejecucion TODO
