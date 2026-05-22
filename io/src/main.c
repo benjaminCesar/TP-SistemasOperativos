@@ -1,53 +1,89 @@
-#include <stdlib.h>
-#include <stdio.h>
-#include <string.h>
-#include <commons/log.h>
+#include "../include/globals.h"
 
-#include "io_config.h"
-#include <../../utils/include/cliente.h>
+void cargar_configuracion(char* path_config);
+void conectarse_a_kernel_scheduler();
+void finalizar_modulo();
 
+/*
+MODULO: IO
+	SERVIDOR DE: -
+	CLIENTE DE: KERNEL_SCHEDULER
+*/
 int main(int argc, char* argv[]) {
-
-    if (argc < 3) {
-        printf("Uso: ./bin/io [ARCHIVO_CONFIG] [TIPO]\n");
-        return EXIT_FAILURE;
+    cargar_configuracion(argv[1]);
+    // TODO Crear logs distintos segun el tipo de IO
+    logger = log_create("./io.log", "IO", 1, log_level_from_string(config_io.log_level));
+    if (logger == NULL) {
+        fprintf(stderr, "Error: no se inicio el log correctamente");
+        config_destroy(config);
+        abort();
     }
 
-    char* path_config = argv[1];
-    char* tipo_io = argv[2];
+    tipo_io = io_tipo_from_string(argv[2]);
+    log_debug(logger, "tipo io: %s", io_tipo_to_string(tipo_io));
 
-    if (strcmp(tipo_io, "STDIN") != 0 &&
-        strcmp(tipo_io, "STDOUT") != 0 &&
-        strcmp(tipo_io, "SLEEP") != 0) {
-        printf("Tipo de IO invalido. Use STDIN, STDOUT o SLEEP\n");
-        return EXIT_FAILURE;
+    conectarse_a_kernel_scheduler();
+    log_info(logger, "## Conectado a Kernel Scheduler");
+    
+    sleep(20);
+    finalizar_modulo();
+    return 0;
+}
+
+void cargar_configuracion(char* path_config) {
+    config = config_create(path_config);
+    if (config == NULL) {
+        fprintf(stderr, "Error: no se encontro el archivo de configuracion en: %s\n", path_config);
+        abort();
     }
 
-    t_config* ioConfig = io_config_create(path_config);
-    t_io_config ioConfigValores = io_config_load(ioConfig);
+    config_io.log_level = config_get_string_value(config, "LOG_LEVEL");
 
-    t_log_level log_level = log_level_from_string(ioConfigValores.log_level);
-    t_log* ioLogger = log_create("io.log", "io", true, log_level);
+    config_io.ip_ks     = config_get_string_value(config, "IP_KS");
+    config_io.puerto_ks = config_get_string_value(config, "PUERTO_KS");
+}
 
-    log_info(ioLogger, "Modulo IO iniciado");
-    log_info(ioLogger, "Tipo de IO: %s", tipo_io);
-    log_info(ioLogger, "IP Kernel: %s", ioConfigValores.ip_kernel);
-    log_info(ioLogger, "Puerto Kernel: %s", ioConfigValores.puerto_kernel);
+void conectarse_a_kernel_scheduler() {
+    uint8_t respuesta = 0;
 
-    int conexion_kernel = crear_conexion(ioConfigValores.ip_kernel, ioConfigValores.puerto_kernel);
+    log_debug(logger, "Aguardando que KERNEL_SCHEDULER inicie el servidor");
+    do {
+        ks_cliente = crear_conexion(config_io.ip_ks, config_io.puerto_ks, logger);
+    } while (ks_cliente < 0);
 
-    if (conexion_kernel == -1) {
-        log_error(ioLogger, "No se pudo conectar a Kernel Scheduler");
-        config_destroy(ioConfig);
-        log_destroy(ioLogger);
-        return EXIT_FAILURE;
+    t_handshake* ks_handshake = handshake_create(IO);
+    t_paquete* ks_handshake_paquete = paquete_create(HANDSHAKE, handshake_serializar(ks_handshake));
+    
+    int err = paquete_send(ks_handshake_paquete, ks_cliente);
+    handshake_destroy(ks_handshake);
+    paquete_destroy(ks_handshake_paquete);
+    if (err <= 0) {
+        log_debug(logger, "Error al enviar handshake a KERNEL_SCHEDULER");
+        liberar_conexion(ks_cliente);
+
+        finalizar_modulo();
+        abort();
     }
 
-    log_info(ioLogger, "## Conectado a Kernel Scheduler");
+    err = recv(ks_cliente, &respuesta, sizeof(uint8_t), MSG_WAITALL);
+    if (err <= 0) {
+        log_debug(logger, "Error al recibir respuesta del handshake con KERNEL_SCHEDULER");
+        liberar_conexion(ks_cliente);
 
-    liberar_conexion(conexion_kernel);
-    config_destroy(ioConfig);
-    log_destroy(ioLogger);
+        finalizar_modulo();
+        abort();
+    }
+    if(!respuesta) {
+        log_debug(logger, "KERNEL_SCHEDULER rechazo el handshake. Respuesta: %d", respuesta);
+        liberar_conexion(ks_cliente);
 
-    return EXIT_SUCCESS;
+        finalizar_modulo();
+        abort();
+    }
+}
+
+void finalizar_modulo() {
+    config_destroy(config);
+
+    log_destroy(logger);
 }

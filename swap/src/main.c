@@ -1,56 +1,88 @@
-#include <stdlib.h>
-#include <stdio.h>
-#include <commons/log.h>
+#include "../include/globals.h"
 
-#include "swap_config.h"
-#include "swap_file.h"
-#include <utils/conexion.h>
+void cargar_configuracion(char* path_config);
+void conectarse_a_kernel_memory();
+void finalizar_modulo();
 
+/*
+MODULO: SWAP
+	SERVIDOR DE: -
+	CLIENTE DE: KERNEL_MEMORY
+*/
 int main(int argc, char* argv[]) {
+    cargar_configuracion(argv[1]);
+    logger = log_create("./swap.log", "SWAP", 1, log_level_from_string(config_swap.log_level));
+    if (logger == NULL) {
+        fprintf(stderr, "Error: no se inicio el log correctamente");
+        config_destroy(config);
+        abort();
+    }
+    
+    conectarse_a_kernel_memory();
+    log_info(logger, "## Conectado a Kernel Memory");
 
-    if (argc < 2) {
-        printf("Uso: ./bin/swap [ARCHIVO_CONFIG]\n");
-        return EXIT_FAILURE;
+    sleep(20);
+    finalizar_modulo();
+    return 0;
+}
+
+void cargar_configuracion(char* path_config) {
+    config = config_create(path_config);
+    if (config == NULL) {
+        fprintf(stderr, "Error: no se encontro el archivo de configuracion en: %s\n", path_config);
+        abort();
     }
 
-    char* path_config = argv[1];
+    config_swap.log_level      = config_get_string_value(config, "LOG_LEVEL");
+    config_swap.swap_file_path = config_get_string_value(config, "SWAP_FILE_PATH");
+    config_swap.swap_file_size = config_get_int_value(config, "SWAP_FILE_SIZE");
+    config_swap.block_size     = config_get_int_value(config, "BLOCK_SIZE");
 
-    t_config* swapConfig = swap_config_create(path_config);
-    t_swap_config swapConfigValores = swap_config_load(swapConfig);
+    config_swap.ip_km          = config_get_string_value(config, "IP_KM");
+    config_swap.puerto_km      = config_get_string_value(config, "PUERTO_KM");
+}
 
-    t_log_level log_level = log_level_from_string(swapConfigValores.log_level);
-    t_log* swapLogger = log_create("swap.log", "swap", true, log_level);
+void conectarse_a_kernel_memory() {
+    uint8_t respuesta = 0;
 
-    FILE* archivoSwap = swap_file_open(swapConfigValores.swap_file_path, swapConfigValores.swap_file_size);
+    log_debug(logger, "Aguardando que KERNEL_MEMORY inicie el servidor");
+    do {
+        km_cliente = crear_conexion(config_swap.ip_km, config_swap.puerto_km, logger);
+    } while (km_cliente < 0);
+    
+    t_handshake* km_handshake = handshake_create(SWAP);
+    t_paquete* handshake_paquete = paquete_create(HANDSHAKE, handshake_serializar(km_handshake));
+    
+    int err = paquete_send(handshake_paquete, km_cliente);
+    paquete_destroy(handshake_paquete);
+    handshake_destroy(km_handshake);
+    if (err <= 0) {
+        log_debug(logger, "Error al enviar handshake a KERNEL_MEMORY");
+        liberar_conexion(km_cliente);
 
-    if (archivoSwap == NULL) {
-        log_error(swapLogger, "No se pudo abrir o crear el archivo SWAP");
-        config_destroy(swapConfig);
-        log_destroy(swapLogger);
-        return EXIT_FAILURE;
+        finalizar_modulo();
+        abort();
     }
 
-    log_info(swapLogger, "Modulo SWAP iniciado");
-    log_info(swapLogger, "Path archivo SWAP: %s", swapConfigValores.swap_file_path);
-    log_info(swapLogger, "Tamaño archivo SWAP: %d", swapConfigValores.swap_file_size);
-    log_info(swapLogger, "Tamaño de bloque: %d", swapConfigValores.block_size);
+    err = recv(km_cliente, &respuesta, sizeof(uint8_t), MSG_WAITALL);
+    if (err <= 0) {
+        log_debug(logger, "Error al recibir respuesta del handshake con KERNEL_MEMORY");
+        liberar_conexion(km_cliente);
 
-    int conexion_memory = crear_conexion(swapConfigValores.ip_memory, swapConfigValores.puerto_memory);
-
-    if (conexion_memory == -1) {
-        log_error(swapLogger, "No se pudo conectar a Kernel Memory");
-        fclose(archivoSwap);
-        config_destroy(swapConfig);
-        log_destroy(swapLogger);
-        return EXIT_FAILURE;
+        finalizar_modulo();
+        abort();
     }
+    if (!respuesta) {
+        log_debug(logger, "KERNEL_MEMORY rechazo el handshake. Respuesta: %d", respuesta);
+        liberar_conexion(km_cliente);
 
-    log_info(swapLogger, "## Conectado a Kernel Memory");
+        finalizar_modulo();
+        abort();
+    }
+}
 
-    liberar_conexion(conexion_memory);
-    fclose(archivoSwap);
-    config_destroy(swapConfig);
-    log_destroy(swapLogger);
+void finalizar_modulo() {
+    config_destroy(config);
 
-    return EXIT_SUCCESS;
+    log_destroy(logger);
 }

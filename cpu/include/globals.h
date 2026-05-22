@@ -1,0 +1,36 @@
+#ifndef CPU_GLOBALS_H_
+#define CPU_GLOBALS_H_
+
+#include <stdint.h>
+#include <sys/socket.h>
+
+#include <commons/string.h>
+#include <commons/config.h>
+#include <commons/log.h>
+
+#include <utils/hello.h>
+#include <conexiones/cliente.h>
+#include <tads/paquete.h>
+#include <tads/handshake.h>
+
+extern int variable_global;
+
+typedef struct {
+    char* log_level;
+
+    char* ip_km;
+    char* puerto_km;
+    char* ip_ks;
+    char* puerto_ks;
+    char* ip_ms;
+    char* puerto_ms;
+} t_cpu_config;
+
+extern t_cpu_config config_cpu;
+extern t_log* logger;
+extern t_config* config;
+extern int ks_cliente;
+extern int km_cliente;
+extern int ms_cliente; // Variable temporal, ya que los ms_cliente seran dinamicos. Pueden conectarse en tiempo de ejecucion TODO
+
+#endif
