@@ -14,6 +14,9 @@
 #include <tads/paquete.h>
 #include <tads/handshake.h>
 #include <tads/pid.h>
+#include <tads/peticion_contexto.h>
+#include <tads/peticion_instruccion.h>
+#include <tads/instruccion.h>
 
 #include "./tads_locales/estado_cpu.h"
 

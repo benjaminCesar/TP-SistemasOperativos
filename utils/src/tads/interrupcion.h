@@ -7,13 +7,13 @@
 #include "tads/buffer.h"
 
 typedef enum {
-    RR_QUANTUM,
-    PRIORIDAD_DESALOJO,
-    COMPACTACION,
+    FIN_QUANTUM,
+    DESALOJO_PRIORIDAD,
+    DESALOJO_COMPACTACION,
 
     // Motivos de interrupcion propios de la CPU. Creo que no los envia Kernel_Scheduler
     SEG_FAULT,
-    SYSCALL
+    INTRP_SYSCALL
 } t_codigo_interrupcion;
 
 typedef struct {

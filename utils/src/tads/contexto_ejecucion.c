@@ -98,3 +98,39 @@ t_contexto_ejecucion* contexto_ejecucion_deserializar(t_buffer* buf) {
 
     return ctx;
 }
+
+
+bool contexto_es_registro_8(char* str_registro) {
+    return strcmp(str_registro, "AX") == 0 || strcmp(str_registro, "BX") == 0 ||
+           strcmp(str_registro, "CX") == 0 || strcmp(str_registro, "DX") == 0;
+}
+
+uint32_t contexto_leer_registro(t_contexto_ejecucion* ctx, char* str_registro) {
+    uint32_t valor;
+    if (strcmp(str_registro, "AX")  == 0) valor = ctx->AX;
+    if (strcmp(str_registro, "BX")  == 0) valor = ctx->BX;
+    if (strcmp(str_registro, "CX")  == 0) valor = ctx->CX;
+    if (strcmp(str_registro, "DX")  == 0) valor = ctx->DX;
+    if (strcmp(str_registro, "EAX") == 0) valor = ctx->EAX;
+    if (strcmp(str_registro, "EBX") == 0) valor = ctx->EBX;
+    if (strcmp(str_registro, "ECX") == 0) valor = ctx->ECX;
+    if (strcmp(str_registro, "EDX") == 0) valor = ctx->EDX;
+    if (strcmp(str_registro, "SI")  == 0) valor = ctx->SI;
+    if (strcmp(str_registro, "DI")  == 0) valor = ctx->DI;
+    if (strcmp(str_registro, "PC")  == 0) valor = ctx->PC;
+    return valor;
+}
+
+void contexto_escribir_registro(t_contexto_ejecucion* ctx, char* str_registro, uint32_t valor) {
+    if (strcmp(str_registro, "AX")  == 0) { ctx->AX  = (uint8_t)valor;  return; }
+    if (strcmp(str_registro, "BX")  == 0) { ctx->BX  = (uint8_t)valor;  return; }
+    if (strcmp(str_registro, "CX")  == 0) { ctx->CX  = (uint8_t)valor;  return; }
+    if (strcmp(str_registro, "DX")  == 0) { ctx->DX  = (uint8_t)valor;  return; }
+    if (strcmp(str_registro, "EAX") == 0) { ctx->EAX = valor; return; }
+    if (strcmp(str_registro, "EBX") == 0) { ctx->EBX = valor; return; }
+    if (strcmp(str_registro, "ECX") == 0) { ctx->ECX = valor; return; }
+    if (strcmp(str_registro, "EDX") == 0) { ctx->EDX = valor; return; }
+    if (strcmp(str_registro, "SI")  == 0) { ctx->SI  = valor; return; }
+    if (strcmp(str_registro, "DI")  == 0) { ctx->DI  = valor; return; }
+    if (strcmp(str_registro, "PC")  == 0) { ctx->PC  = valor; return; }
+}

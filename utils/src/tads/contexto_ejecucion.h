@@ -30,4 +30,7 @@ void                  contexto_ejecucion_actualizar(t_contexto_ejecucion* destin
 t_buffer*             contexto_ejecucion_serializar(t_contexto_ejecucion* contexto);
 t_contexto_ejecucion* contexto_ejecucion_deserializar(t_buffer* buffer);
 
+uint32_t              contexto_leer_registro(t_contexto_ejecucion* ctx, char* str_registro);
+void                  contexto_escribir_registro(t_contexto_ejecucion* ctx, char* str_registro, uint32_t valor);
+
 #endif

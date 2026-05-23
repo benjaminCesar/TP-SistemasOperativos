@@ -23,6 +23,9 @@ typedef enum {
   INTERRUPCION,
   CONTEXTO_EJECUCION,
   INSTRUCCION_A_INTERPRETAR,
+  PETICION_CONTEXTO,
+  PETICION_INSTRUCCION,
+  SYSCALL,
   // ... otros códigos que vayamos agregando
 } t_codigo_operacion;
 

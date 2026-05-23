@@ -1,11 +1,13 @@
-#include "../include/globals.h"
+//#include "../include/globals.h"
 #include "../include/escuchar_ks.h"
 #include "../include/escuchar_km.h"
+#include "../include/ciclo_instruccion.h"
 
 void cargar_configuracion(char* path_config);
 void iniciar_logger();
 void conectarse_a_kernel_scheduler();
 void conectarse_a_kernel_memory();
+void solicitar_contexto_ejecucion();
 void finalizar_modulo();
 
 /*
@@ -66,10 +68,12 @@ int main(int argc, char* argv[]) {
 
     // Ciclo de vida del modulo CPU
     while(1) {
+        sem_wait(&cpu_estado->sem_recepcion_pid);
+        solicitar_contexto_ejecucion(); // paquete_send a km_cliente con el pid recibido de ks_cliente
+        sem_wait(&cpu_estado->sem_recepcion_contexto);
         ciclo_instruccion();
     }
 
-    sleep(20);
     finalizar_modulo();
     return 0;
 }
@@ -122,7 +126,6 @@ void conectarse_a_kernel_scheduler() {
     paquete_destroy(ks_handshake_paquete);
     if (err <= 0) {
         log_debug(logger, "Error al enviar handshake a KERNEL_SCHEDULER");
-        liberar_conexion(ks_cliente);
 
         finalizar_modulo();
         abort();
@@ -131,14 +134,12 @@ void conectarse_a_kernel_scheduler() {
     err = recv(ks_cliente, &respuesta, sizeof(uint8_t), MSG_WAITALL);
     if (err <= 0) {
         log_debug(logger, "Error al recibir respuesta del handshake con KERNEL_SCHEDULER");
-        liberar_conexion(ks_cliente);
 
         finalizar_modulo();
         abort();
     }
     if(!respuesta) {
         log_debug(logger, "KERNEL_SCHEDULER rechazo el handshake. Respuesta: %d", respuesta);
-        liberar_conexion(ks_cliente);
 
         finalizar_modulo();
         abort();
@@ -161,7 +162,6 @@ void conectarse_a_kernel_memory() {
     paquete_destroy(km_handshake_paquete);
     if (err <= 0) {
         log_debug(logger, "Error al enviar handshake a KERNEL_MEMORY");
-        liberar_conexion(ks_cliente);
 
         finalizar_modulo();
         abort();
@@ -170,24 +170,36 @@ void conectarse_a_kernel_memory() {
     err = recv(km_cliente, &respuesta, sizeof(uint8_t), MSG_WAITALL);
     if (err <= 0) {
         log_debug(logger, "Error al recibir respuesta del handshake con KERNEL_MEMORY");
-        liberar_conexion(ks_cliente);
 
         finalizar_modulo();
         abort();
     }
     if (!respuesta) {
         log_debug(logger, "KERNEL_MEMORY rechazo el handshake. Respuesta: %d", respuesta);
-        liberar_conexion(ks_cliente);
-        liberar_conexion(km_cliente);
+
         finalizar_modulo();
         abort();
     }
 }
 
+void solicitar_contexto_ejecucion() {
+    pthread_mutex_lock(&cpu_estado->mutex);
+	t_peticion_contexto* contexto = peticion_contexto_create(cpu_estado->pid_actual);
+    pthread_mutex_unlock(&cpu_estado->mutex);
+
+	t_paquete* paquete = paquete_create(PETICION_CONTEXTO, peticion_contexto_serializar(contexto));
+	paquete_send(paquete, km_cliente);
+	paquete_destroy(paquete);
+	peticion_contexto_destroy(contexto);
+}
+
 void finalizar_modulo() {
     estado_cpu_destroy(cpu_estado);
     
+    if (ks_cliente >= 0) liberar_conexion(ks_cliente);
+    if (km_cliente >= 0) liberar_conexion(km_cliente);
+    // TODO liberar conexion con memory_stick(s) 
 
-    log_destroy(logger);   
-    config_destroy(config);
+    if (logger != NULL) log_destroy(logger);   
+    if (config != NULL) config_destroy(config);
 }
