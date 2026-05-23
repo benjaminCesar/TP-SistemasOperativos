@@ -2,11 +2,6 @@
 #include "../include/atencion_cpu.h"
 #include "../include/atencion_io.h"
 
-void cargar_configuracion(char* path_config);
-void conectarse_a_kernel_memory();
-void* atender_cliente(void* fd_conexion_ptr);
-void finalizar_modulo();
-
 /*
 MODULO: KERNEL_SCHEDULER
 	SERVIDOR DE: CPUs, IOs
@@ -106,6 +101,10 @@ void conectarse_a_kernel_memory() {
         finalizar_modulo();
         abort();
     }
+
+    // TODO tengo que ver donde inicializo el proceso 0 y la lista
+    initColas(logger);
+    crear_proc_inicial(logger);
 }
 
 void* atender_cliente(void* fd_conexion_ptr) {
@@ -151,7 +150,117 @@ void* atender_cliente(void* fd_conexion_ptr) {
 
 void finalizar_modulo() {
     string_array_destroy(config_ks.queues_algorithms);
+    list_destroy(cola_procesos);
     
     log_destroy(logger);
     config_destroy(config);
 }
+
+
+void initColas(t_log *logger){
+    log_debug(logger, "inicializando colas de procesos");
+    init_cola(&cola_new);  
+    init_cola(&cola_ready);  
+    init_cola(&cola_exec); 
+}
+
+void crear_proc_inicial(t_log *logger){
+	log_debug(logger, "crando proceso inicial");
+	t_process *iniP = crear_proceso_nuevo(0,INT32_MAX);
+    encolar(&cola_new, iniP); 
+}
+
+
+// Se encargará de gestionar las transiciones entre los estados READY y EXEC.
+// Se selecciona primero el tipo de algoritmo.
+void planificarCortoPlazo(t_log *logger,char** planAlg, t_cola_proc* cola_ready, t_cola_proc* cola_exec){
+	
+    if (string_equals_ignore_case(planAlg, "FIFO")){
+        // alg de fifo
+
+        log_debug(logger, "ejecutando procesos - ALG. FIFO"); 
+
+        while (cola_ready->cantidad > 0) {  
+            t_process* proceso = desencolar(cola_ready);  
+            proceso->estadoP = EXEC;  
+            encolar(cola_exec, proceso);  
+            log_debug("  PID %d (prioridad %d) → READY\n",  proceso->pid, proceso->prioridad);  
+        }  
+	}
+	else if (string_equals_ignore_case(planAlg, "RR") ){
+        // alg round
+	}
+	else if (string_equals_ignore_case(planAlg, "CMN") ){
+        // alg virtual
+	}
+}
+
+// Se encargará de ingresar Procesos de NEW a READY
+void planificarLargoPlazo(t_log *logger, t_cola_proc* cola_new, t_cola_proc* cola_ready){
+
+    log_debug(logger, "Moviendo procesos de NEW a READY...");  
+
+    while (cola_new->cantidad > 0) {  
+        t_process* proceso = desencolar(cola_new);  
+        proceso->estadoP = READY;  
+        encolar(cola_ready, proceso);  
+        log_debug("  PID %d (prioridad %d) → READY\n",  proceso->pid, proceso->prioridad);  
+    }  
+}
+
+
+t_process* crear_proceso_nuevo(int pid, int prioridad) {  
+    t_process* nuevo = (t_process*)malloc(sizeof(t_process));  
+    nuevo->pid = pid;  
+    nuevo->prioridad = prioridad;  
+    nuevo->estadoP = NEW;  
+    return nuevo;  
+}  
+
+// Inicializar cola FIFO  
+void init_cola(t_cola_proc* cola) {  
+    cola->frente = NULL;  
+    cola->final = NULL;  
+    cola->cantidad = 0;  
+}  
+
+// Encolar un proceso (llegada a la cola READY)  
+void encolar(t_cola_proc* cola, t_process* proceso) {  
+    Nodo* nuevo_nodo = (Nodo*)malloc(sizeof(Nodo));  
+    nuevo_nodo->proceso = proceso;  
+    nuevo_nodo->siguiente = NULL;  
+
+    if (cola->final == NULL) {  
+        cola->frente = nuevo_nodo;  
+        cola->final = nuevo_nodo;  
+    } else {  
+        cola->final->siguiente = nuevo_nodo;  
+        cola->final = nuevo_nodo;  
+    }  
+    cola->cantidad++;  
+}  
+
+// Desencolar el proceso más antiguo (FIFO)  
+t_process* desencolar(t_cola_proc* cola) {  
+    if (cola->frente == NULL)  
+        return NULL;  
+
+    Nodo* nodo_eliminar = cola->frente;  
+    t_process* proceso = nodo_eliminar->proceso;  
+
+    cola->frente = cola->frente->siguiente;  
+    if (cola->frente == NULL)  
+        cola->final = NULL;  
+
+    free(nodo_eliminar);  
+    cola->cantidad--;  
+
+    return proceso;  
+} 
+
+// Obtener el primer proceso sin desencolarlo  
+t_process* peek(t_cola_proc* cola) {  
+    if (cola->frente == NULL)  
+        return NULL;  
+    return cola->frente->proceso;  
+}  
