@@ -117,7 +117,7 @@ void *paquete_serializar(t_paquete *paquete, uint32_t size) {
 
 // Se utiliza si el codigo_operacion es PAQUETE y en el cliente los elementos agregados al paquete se agregaron con la funcion paquete_add. Devuelve memoria que debe ser liberada con list_destroy
 t_list *paquete_deserializar(t_buffer *buffer) {
-  uint32_t offset = 0;
+  //uint32_t offset = 0;
   t_list *valores = list_create();
   uint32_t tamanio;
   

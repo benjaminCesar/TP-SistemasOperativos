@@ -5,6 +5,10 @@ void* atender_nuevo_cliente(void* fd_cliente_ptr) {
     free(fd_cliente_ptr);
 
     t_paquete* paquete = paquete_recv(fd_cliente);
+    if (paquete == NULL) {          
+        close(fd_cliente);
+        return NULL;
+    }
 
     if (paquete->codigo_operacion != HANDSHAKE) {
         log_error(logger, "Conexión con protocolo desconocido.");
@@ -18,9 +22,11 @@ void* atender_nuevo_cliente(void* fd_cliente_ptr) {
     switch (handshake->codigo_modulo) {
 
         case KERNEL_SCHEDULER:{
-            log_info(logger, "## Kernel Scheduler Conectado - FD del socket: %d", fd_cliente);
-            paquete_destroy(paquete);
             fd_kernel_scheduler = fd_cliente;
+            paquete_destroy(paquete);
+            uint8_t respuesta = 1;
+            send(fd_cliente, &respuesta, sizeof(uint8_t), 0);
+            log_info(logger, "## Kernel Scheduler Conectado - FD del socket: %d", fd_cliente);
             int* fd_ptr = malloc(sizeof(int));
             *fd_ptr = fd_cliente;
             pthread_t hilo;
@@ -30,8 +36,10 @@ void* atender_nuevo_cliente(void* fd_cliente_ptr) {
         }
 
         case CPU:{
-            log_info(logger, "## CPU Conectada - FD del socket: %d", fd_cliente);
             paquete_destroy(paquete);
+            uint8_t respuesta = 1;
+            send(fd_cliente, &respuesta, sizeof(uint8_t), 0);
+            log_info(logger, "## CPU Conectada - FD del socket: %d", fd_cliente);
             int* fd_ptr = malloc(sizeof(int));
             *fd_ptr = fd_cliente;
             pthread_t hilo;
@@ -42,8 +50,10 @@ void* atender_nuevo_cliente(void* fd_cliente_ptr) {
 
         case MEMORY_STICK:{
             uint32_t tamanio = buffer_read_uint32(paquete->buffer);
-            registrar_stick(fd_cliente, tamanio);
             paquete_destroy(paquete);
+            registrar_stick(fd_cliente, tamanio);
+            uint8_t respuesta = 1;
+            send(fd_cliente, &respuesta, sizeof(uint8_t), 0);
             
             // Mantener conexión y detectar desconexión
             while (1) {
@@ -62,6 +72,8 @@ void* atender_nuevo_cliente(void* fd_cliente_ptr) {
             buffer_read(paquete->buffer, &swap_block_size, sizeof(int));
             buffer_read(paquete->buffer, &swap_tam_total, sizeof(int));
             paquete_destroy(paquete);
+            uint8_t respuesta = 1;
+            send(fd_cliente, &respuesta, sizeof(uint8_t), 0);
             log_info(logger, "## SWAP Conectada - FD: %d - Block size: %d - Tam total: %d", fd_swap, swap_block_size, swap_tam_total);
             break;
         }

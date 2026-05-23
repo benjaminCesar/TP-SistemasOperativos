@@ -55,6 +55,7 @@ typedef struct {
 }t_lista;
 
 // Conexiones
+extern int fd_escucha;
 extern int fd_kernel_scheduler;        
 extern int fd_swap;
 

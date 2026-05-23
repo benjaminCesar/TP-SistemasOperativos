@@ -19,6 +19,6 @@ void terminar_colas_con_mutex();
 // void inicializarMemoriaUsuario();
 // void liberarMemoriaUsuario();
 //void terminar_programa();
-
+void finalizar_modulo();
 
 #endif

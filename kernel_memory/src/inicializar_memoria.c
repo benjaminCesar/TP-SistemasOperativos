@@ -7,10 +7,11 @@ void inicializar_memoria(char* path_config)
     // imprimir_config();
     //inicializar_estructuras_memoria();
     iniciar_servidor_memoria();
+    atender_conexiones_memoria();
     inicializar_listas_con_mutex();
     // inicializarMemoriaUsuario();
-    // inicializarParticiones();   
-    
+    // inicializarParticiones();  
+    finalizar_modulo(); 
 }
 
 void inicializar_configs(char* path_config) {
@@ -40,22 +41,23 @@ void inicializar_logs() {
     
 // }
 
-void iniciar_servidor_memoria() {
-    int fd_escucha = iniciar_servidor(config_km.puerto_escucha, logger);
+void iniciar_servidor_memoria(){
+    fd_escucha = iniciar_servidor(config_km.puerto_escucha, logger); 
     if (fd_escucha == -1) {
         log_error(logger, "Error al iniciar servidor en puerto %s", config_km.puerto_escucha);
         exit(EXIT_FAILURE);
     }
-    log_debug(logger, "Servidor escuchando en puerto %s", config_km.puerto_escucha);
+    log_info(logger, "Servidor escuchando en puerto %s", config_km.puerto_escucha);
 }
 
 void atender_conexiones_memoria() {
-    int fd_escucha = iniciar_servidor(config_km.puerto_escucha, logger);
-    
+    do {
+        fd_escucha = iniciar_servidor(config_km.puerto_escucha, logger);
+    } while (fd_escucha < 0);
+    log_info(logger, "Esperando cliente");
     while (1) {
         int fd_cliente = esperar_cliente(fd_escucha, logger);
         if (fd_cliente < 0) continue;
-
         int* fd_ptr = malloc(sizeof(int));
         *fd_ptr = fd_cliente;
         pthread_t hilo;
@@ -95,3 +97,8 @@ void terminar_colas_con_mutex()
 //     config_destroy(kernel_memory_config);
 //     log_destroy(memoria_logger);
 // }
+
+void finalizar_modulo() {
+    log_destroy(logger);
+    config_destroy(config);
+}
