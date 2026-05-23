@@ -19,6 +19,16 @@
 typedef enum {
   PAQUETE,
   HANDSHAKE,
+<<<<<<< Updated upstream
+=======
+  PID,
+  INTERRUPCION,
+  CONTEXTO_EJECUCION,
+  INSTRUCCION_A_INTERPRETAR,
+  PETICION_CONTEXTO,
+  PETICION_INSTRUCCION,
+  SYSCALL,
+>>>>>>> Stashed changes
   // ... otros códigos que vayamos agregando
 } t_codigo_operacion;
 
