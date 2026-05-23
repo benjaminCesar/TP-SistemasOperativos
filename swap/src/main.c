@@ -50,12 +50,23 @@ void conectarse_a_kernel_memory() {
         km_cliente = crear_conexion(config_swap.ip_km, config_swap.puerto_km, logger);
     } while (km_cliente < 0);
     
-    t_handshake* km_handshake = handshake_create(SWAP);
-    t_paquete* handshake_paquete = paquete_create(HANDSHAKE, handshake_serializar(km_handshake));
-    
+    // t_handshake* km_handshake = handshake_create(SWAP);
+    // t_paquete* handshake_paquete = paquete_create(HANDSHAKE, handshake_serializar(km_handshake));
+
+    // Buffer con codigo_modulo + block_size + swap_file_size
+    t_buffer* buffer = buffer_create(sizeof(t_codigo_modulo) + sizeof(int) + sizeof(int));
+    t_codigo_modulo cod = SWAP;
+    buffer_add(buffer, &cod, sizeof(t_codigo_modulo));
+    buffer_add(buffer, &config_swap.block_size, sizeof(int));
+    buffer_add(buffer, &config_swap.swap_file_size, sizeof(int));
+
+    t_paquete* handshake_paquete = paquete_create(HANDSHAKE, buffer);
     int err = paquete_send(handshake_paquete, km_cliente);
     paquete_destroy(handshake_paquete);
-    handshake_destroy(km_handshake);
+    
+    // int err = paquete_send(handshake_paquete, km_cliente);
+    // paquete_destroy(handshake_paquete);
+    // handshake_destroy(km_handshake);
     if (err <= 0) {
         log_debug(logger, "Error al enviar handshake a KERNEL_MEMORY");
         liberar_conexion(km_cliente);

@@ -6,9 +6,9 @@ void inicializar_memoria(char* path_config)
     inicializar_logs();
     // imprimir_config();
     //inicializar_estructuras_memoria();
+    inicializar_listas_con_mutex();
     iniciar_servidor_memoria();
     atender_conexiones_memoria();
-    inicializar_listas_con_mutex();
     // inicializarMemoriaUsuario();
     // inicializarParticiones();  
     finalizar_modulo(); 
@@ -51,10 +51,6 @@ void iniciar_servidor_memoria(){
 }
 
 void atender_conexiones_memoria() {
-    do {
-        fd_escucha = iniciar_servidor(config_km.puerto_escucha, logger);
-    } while (fd_escucha < 0);
-    log_info(logger, "Esperando cliente");
     while (1) {
         int fd_cliente = esperar_cliente(fd_escucha, logger);
         if (fd_cliente < 0) continue;

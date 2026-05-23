@@ -105,13 +105,21 @@ void conectarse_a_kernel_memory() {
     do {
         km_cliente = crear_conexion(config_ms.ip_km, config_ms.puerto_km, logger);
     } while (km_cliente < 0);
-    
-    t_handshake* km_handshake = handshake_create(MEMORY_STICK);
-    t_paquete* handshake_paquete = paquete_create(HANDSHAKE, handshake_serializar(km_handshake));
+
+    // Armar buffer con codigo_modulo + tamanio
+    t_buffer* buffer = buffer_create(sizeof(t_codigo_modulo) + sizeof(uint32_t));
+    t_codigo_modulo cod = MEMORY_STICK;
+    buffer_add(buffer, &cod, sizeof(t_codigo_modulo));
+    buffer_add_uint32(buffer, (uint32_t)ms_tamanio);
+
+    // t_buffer* buffer = buffer_create(sizeof(uint32_t));
+    // buffer_add_uint32(buffer, ms_tamanio);
+    // t_handshake* km_handshake = handshake_create(MEMORY_STICK);
+    t_paquete* handshake_paquete = paquete_create(HANDSHAKE, buffer);
     
     int err = paquete_send(handshake_paquete, km_cliente);
     paquete_destroy(handshake_paquete);
-    handshake_destroy(km_handshake);
+    // handshake_destroy(km_handshake);
     if (err <= 0) {
         log_debug(logger, "Error al enviar handshake a KERNEL_MEMORY");
         liberar_conexion(km_cliente);

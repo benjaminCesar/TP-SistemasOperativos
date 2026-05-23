@@ -71,7 +71,7 @@ void cargar_configuracion(char* path_config) {
 
 void conectarse_a_kernel_memory() {
     uint8_t respuesta = 0;
-
+    
     log_debug(logger, "Aguardando que KERNEL_MEMORY inicie el servidor");
     do {
         km_cliente = crear_conexion(config_ks.ip_km, config_ks.puerto_km, logger);
@@ -82,7 +82,7 @@ void conectarse_a_kernel_memory() {
     
     int err = paquete_send(handshake_paquete, km_cliente);
     paquete_destroy(handshake_paquete);
-    handshake_destroy(km_handshake);
+    handshake_destroy(km_handshake); 
     if (err <= 0) {
         log_debug(logger, "Error al enviar handshake a KERNEL_MEMORY");
         liberar_conexion(km_cliente);

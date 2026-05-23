@@ -6,8 +6,11 @@ void *atender_memoria_scheduler(void *args){
 
     while(1){
     t_paquete* paquete = paquete_recv(fd_kernel);
-    if(paquete == NULL) break;
-
+    if(paquete == NULL){
+        log_warning(logger, "Scheduler desconectado - FD: %d", fd_kernel);
+        break;
+    } 
+    
     t_buffer* buffer;
     t_paquete* respuesta;
     int resultado;
@@ -58,7 +61,7 @@ void *atender_memoria_scheduler(void *args){
             // Determinar en qué stick cae esa dirección
             // Mandar el pedido al stick correspondiente via su fd en lista_sticks
             // Recibir la respuesta y devolvérsela al Scheduler
-            
+
             buffer = buffer_create(0);
             respuesta = paquete_create(MEMORIA_OK, buffer);
             paquete_send(respuesta, fd_kernel);

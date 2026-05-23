@@ -53,7 +53,7 @@ t_paquete *paquete_recv(int socket) {
 
   // se crea el buffer
   paquete->buffer = buffer_create(buffer_size);
-  recv(socket, paquete->buffer->stream, paquete->buffer->size, 0);
+  //recv(socket, paquete->buffer->stream, paquete->buffer->size, 0);
 
   // y luego su contenido
   if (recv_all(socket, paquete->buffer->stream, buffer_size) <= 0) { // Retorna bytes recibidos, -1 en error, 0 si se cerró la conexión
