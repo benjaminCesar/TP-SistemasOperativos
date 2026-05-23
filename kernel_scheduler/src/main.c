@@ -150,7 +150,6 @@ void* atender_cliente(void* fd_conexion_ptr) {
 
 void finalizar_modulo() {
     string_array_destroy(config_ks.queues_algorithms);
-    list_destroy(cola_procesos);
     
     log_destroy(logger);
     config_destroy(config);
@@ -216,7 +215,7 @@ void planificarCortoPlazo(t_log *logger, char** planAlg, t_cola_proc* cola_ready
        else{
             log_debug(logger, "queue_preemption -> FALSE"); 
             // Una cola por nivel de prioridad. Cada cola usa FIFO o RR según QUEUES_ALGORITHMS.
-            
+
        }
 
 	}
@@ -328,5 +327,4 @@ void pasar_ready_a_exec_prioridad_alta(t_log *logger, t_cola_proc* cola_ready, t
 
     log_debug(logger, "Total procesos ALTA movidos a EXEC: %d", contador_altas);  
     log_debug(logger, "Procesos restantes en READY: %d", cola_ready->cantidad);  
-
 }  

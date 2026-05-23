@@ -56,8 +56,6 @@ typedef struct {
     t_estado_proceso estadoP;
 } t_process;
 
-t_list* cola_procesos = NULL;
-
 // Nodo de la cola FIFO  
 typedef struct Nodo {  
     t_process* proceso;  
@@ -72,6 +70,6 @@ typedef struct {
 } t_cola_proc;  
 
 
-t_cola_proc cola_new, cola_ready, cola_exec; 
+extern t_cola_proc cola_new, cola_ready, cola_exec; 
 
 #endif
