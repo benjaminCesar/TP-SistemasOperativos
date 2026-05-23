@@ -1,36 +1,46 @@
 #include "../include/globals.h"
 
-void cargar_configuracion(char* path_config);
-void conectarse_a_kernel_scheduler();
-void finalizar_modulo();
+static void cargar_configuracion(char* path_config);
+static void iniciar_logger_io();
+static void conectarse_a_kernel_scheduler();
+static void esperar_peticiones_kernel_scheduler();
+static void procesar_peticion(t_paquete* paquete);
+static void atender_sleep(t_paquete* paquete);
+static void atender_stdin(t_paquete* paquete);
+static void atender_stdout(t_paquete* paquete);
+static void enviar_fin_io(uint32_t pid);
+static void enviar_respuesta_stdin(uint32_t pid, uint32_t cantidad, char* contenido);
+static void finalizar_modulo();
 
-/*
-MODULO: IO
-	SERVIDOR DE: -
-	CLIENTE DE: KERNEL_SCHEDULER
-*/
 int main(int argc, char* argv[]) {
-    cargar_configuracion(argv[1]);
-    // TODO Crear logs distintos segun el tipo de IO
-    logger = log_create("./io.log", "IO", 1, log_level_from_string(config_io.log_level));
-    if (logger == NULL) {
-        fprintf(stderr, "Error: no se inicio el log correctamente");
-        config_destroy(config);
-        abort();
+    if (argc < 3) {
+        fprintf(stderr, "Uso: ./bin/io [Archivo Config] [Tipo]\n");
+        return EXIT_FAILURE;
     }
 
-    tipo_io = io_tipo_from_string(argv[2]);
-    log_debug(logger, "tipo io: %s", io_tipo_to_string(tipo_io));
+    cargar_configuracion(argv[1]);
+
+    tipo_io = io_tipo_from_string(argv[2]); 
+    if (!io_tipo_es_valido(tipo_io)) {
+        fprintf(stderr, "Tipo de IO invalido. Use STDIN, STDOUT o SLEEP\n");
+        finalizar_modulo();
+        return EXIT_FAILURE;
+    }
+
+    iniciar_logger_io();
+
+    log_info(logger, "Modulo IO iniciado - Tipo: %s", io_tipo_to_string(tipo_io));
 
     conectarse_a_kernel_scheduler();
     log_info(logger, "## Conectado a Kernel Scheduler");
-    
-    sleep(20);
+
+    esperar_peticiones_kernel_scheduler();
+
     finalizar_modulo();
-    return 0;
+    return EXIT_SUCCESS;
 }
 
-void cargar_configuracion(char* path_config) {
+static void cargar_configuracion(char* path_config) {
     config = config_create(path_config);
     if (config == NULL) {
         fprintf(stderr, "Error: no se encontro el archivo de configuracion en: %s\n", path_config);
@@ -38,52 +48,200 @@ void cargar_configuracion(char* path_config) {
     }
 
     config_io.log_level = config_get_string_value(config, "LOG_LEVEL");
-
-    config_io.ip_ks     = config_get_string_value(config, "IP_KS");
+    config_io.ip_ks = config_get_string_value(config, "IP_KS");
     config_io.puerto_ks = config_get_string_value(config, "PUERTO_KS");
 }
 
-void conectarse_a_kernel_scheduler() {
+static void iniciar_logger_io() {
+    char log_path[64];
+    char log_name[64];
+
+    snprintf(log_path, sizeof(log_path), "./io_%s.log", io_tipo_to_string(tipo_io));
+    snprintf(log_name, sizeof(log_name), "IO %s", io_tipo_to_string(tipo_io));
+
+    logger = log_create(log_path, log_name, 1, log_level_from_string(config_io.log_level));
+    if (logger == NULL) {
+        fprintf(stderr, "Error: no se inicio el log correctamente\n");
+        finalizar_modulo();
+        abort();
+    }
+}
+
+static void conectarse_a_kernel_scheduler() {
     uint8_t respuesta = 0;
 
-    log_debug(logger, "Aguardando que KERNEL_SCHEDULER inicie el servidor");
     do {
         ks_cliente = crear_conexion(config_io.ip_ks, config_io.puerto_ks, logger);
     } while (ks_cliente < 0);
 
-    t_handshake* ks_handshake = handshake_create(IO);
-    t_paquete* ks_handshake_paquete = paquete_create(HANDSHAKE, handshake_serializar(ks_handshake));
-    
-    int err = paquete_send(ks_handshake_paquete, ks_cliente);
-    handshake_destroy(ks_handshake);
-    paquete_destroy(ks_handshake_paquete);
-    if (err <= 0) {
-        log_debug(logger, "Error al enviar handshake a KERNEL_SCHEDULER");
-        liberar_conexion(ks_cliente);
+    t_handshake* handshake = handshake_create(IO);
+    t_paquete* paquete = paquete_create(HANDSHAKE, handshake_serializar(handshake));
 
+    int err = paquete_send(paquete, ks_cliente);
+    handshake_destroy(handshake);
+    paquete_destroy(paquete);
+
+    if (err <= 0) {
+        log_error(logger, "Error al enviar handshake a Kernel Scheduler");
         finalizar_modulo();
         abort();
     }
 
     err = recv(ks_cliente, &respuesta, sizeof(uint8_t), MSG_WAITALL);
-    if (err <= 0) {
-        log_debug(logger, "Error al recibir respuesta del handshake con KERNEL_SCHEDULER");
-        liberar_conexion(ks_cliente);
-
-        finalizar_modulo();
-        abort();
-    }
-    if(!respuesta) {
-        log_debug(logger, "KERNEL_SCHEDULER rechazo el handshake. Respuesta: %d", respuesta);
-        liberar_conexion(ks_cliente);
-
+    if (err <= 0 || !respuesta) {
+        log_error(logger, "Kernel Scheduler rechazo o no respondio el handshake");
         finalizar_modulo();
         abort();
     }
 }
 
-void finalizar_modulo() {
-    config_destroy(config);
+static void esperar_peticiones_kernel_scheduler() {
+    log_info(logger, "Esperando peticiones de Kernel Scheduler...");
 
-    log_destroy(logger);
+    while (1) {
+        t_paquete* paquete = NULL;
+        t_recv_status status = paquete_recv_con_status(ks_cliente, &paquete);
+
+        if (status == RECV_DESCONEXION) {
+            log_warning(logger, "Se desconecto Kernel Scheduler");
+            break;
+        }
+
+        if (status == RECV_ERROR) {
+            log_error(logger, "Error recibiendo paquete desde Kernel Scheduler");
+            break;
+        }
+
+        procesar_peticion(paquete);
+        paquete_destroy(paquete);
+    }
+}
+
+static void procesar_peticion(t_paquete* paquete) {
+    switch (paquete->codigo_operacion) {
+        case IO_SLEEP_REQUEST:
+            atender_sleep(paquete);
+            break;
+        case IO_STDIN_REQUEST:
+            atender_stdin(paquete);
+            break;
+        case IO_STDOUT_REQUEST:
+            atender_stdout(paquete);
+            break;
+        default:
+            log_warning(logger, "Operacion desconocida recibida: %d", paquete->codigo_operacion);
+            break;
+    }
+}
+
+static void atender_sleep(t_paquete* paquete) {
+    if (tipo_io != SLEEP) {
+        log_warning(logger, "Se recibio IO_SLEEP_REQUEST pero este modulo es %s", io_tipo_to_string(tipo_io));
+        return;
+    }
+
+    t_io_sleep* request = io_sleep_deserializar(paquete->buffer);
+
+    log_info(logger, "## PID: %u - Inicio de IO", request->pid);
+    log_info(logger, "## PID: %u - Haciendo sleep por %u milisegundos.", request->pid, request->tiempo_ms);
+
+    usleep(request->tiempo_ms * 1000);
+
+    log_info(logger, "## PID: %u - Fin de IO", request->pid);
+    enviar_fin_io(request->pid);
+
+    io_sleep_destroy(request);
+}
+
+static void atender_stdin(t_paquete* paquete) {
+    if (tipo_io != STDIN) {
+        log_warning(logger, "Se recibio IO_STDIN_REQUEST pero este modulo es %s", io_tipo_to_string(tipo_io));
+        return;
+    }
+
+    t_io_stdin_request* request = io_stdin_request_deserializar(paquete->buffer);
+
+    log_info(logger, "## PID: %u - Inicio de IO", request->pid);
+    log_info(logger, "## PID: %u - Ingrese %u caracteres:", request->pid, request->cantidad);
+
+    char* buffer = calloc(request->cantidad + 1, sizeof(char));
+    char* linea = NULL;
+    size_t tamanio_linea = 0;
+
+    getline(&linea, &tamanio_linea, stdin);
+    linea[strcspn(linea, "\n")] = '\0';
+
+    uint32_t cantidad_a_copiar = strlen(linea);
+    if (cantidad_a_copiar > request->cantidad) {
+        cantidad_a_copiar = request->cantidad;
+    }
+
+    memcpy(buffer, linea, cantidad_a_copiar);
+
+    enviar_respuesta_stdin(request->pid, request->cantidad, buffer);
+
+    log_info(logger, "## PID: %u - Fin de IO", request->pid);
+
+    free(buffer);
+    free(linea);
+    io_stdin_request_destroy(request);
+}
+
+static void atender_stdout(t_paquete* paquete) {
+    if (tipo_io != STDOUT) {
+        log_warning(logger, "Se recibio IO_STDOUT_REQUEST pero este modulo es %s", io_tipo_to_string(tipo_io));
+        return;
+    }
+
+    t_io_stdout_request* request = io_stdout_request_deserializar(paquete->buffer);
+
+    log_info(logger, "## PID: %u - Inicio de IO", request->pid);
+    printf("%s\n", request->contenido);
+    log_info(logger, "## PID: %u - %s", request->pid, request->contenido);
+    log_info(logger, "## PID: %u - Fin de IO", request->pid);
+
+    enviar_fin_io(request->pid);
+
+    io_stdout_request_destroy(request);
+}
+
+static void enviar_fin_io(uint32_t pid) {
+    t_io_fin* fin = io_fin_create(pid);
+    t_paquete* paquete = paquete_create(IO_FIN_RESPONSE, io_fin_serializar(fin));
+
+    if (paquete_send(paquete, ks_cliente) <= 0) {
+        log_error(logger, "No se pudo enviar fin de IO para PID %u", pid);
+    }
+
+    io_fin_destroy(fin);
+    paquete_destroy(paquete);
+}
+
+static void enviar_respuesta_stdin(uint32_t pid, uint32_t cantidad, char* contenido) {
+    t_io_stdin_response* response = io_stdin_response_create(pid, cantidad, contenido);
+    t_paquete* paquete = paquete_create(IO_STDIN_RESPONSE, io_stdin_response_serializar(response));
+
+    if (paquete_send(paquete, ks_cliente) <= 0) {
+        log_error(logger, "No se pudo enviar respuesta STDIN para PID %u", pid);
+    }
+
+    io_stdin_response_destroy(response);
+    paquete_destroy(paquete);
+}
+
+static void finalizar_modulo() {
+    if (ks_cliente >= 0) {
+        liberar_conexion(ks_cliente);
+        ks_cliente = -1;
+    }
+
+    if (config != NULL) {
+        config_destroy(config);
+        config = NULL;
+    }
+
+    if (logger != NULL) {
+        log_destroy(logger);
+        logger = NULL;
+    }
 }
