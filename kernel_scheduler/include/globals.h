@@ -47,9 +47,12 @@ typedef enum {
   EXEC
 } t_estado_proceso;
 
+typedef enum {
+  ALTA, MEDIA, BAJA
+} t_proc_prioridad;
 typedef struct {
     int pid;
-    int prioridad;
+    t_proc_prioridad prioridad;
     t_estado_proceso estadoP;
 } t_process;
 
