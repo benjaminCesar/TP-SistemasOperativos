@@ -5,4 +5,6 @@
 
 void* escuchar_ks();
 
+bool tiene_mayor_prioridad(t_codigo_interrupcion codigo_nueva, t_codigo_interrupcion codigo_actual);
+
 #endif

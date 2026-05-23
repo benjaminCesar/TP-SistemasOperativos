@@ -20,7 +20,6 @@ typedef struct {
     
     sem_t sem_recepcion_pid;    // señaliza que llegó un nuevo PID
     sem_t sem_recepcion_contexto; // señaliza que llegó un nuevo contexto de ejecucion
-    sem_t sem_recepcion_interrupcion; // señaliza que llegó una nueva interrupcion
     sem_t sem_recepcion_instruccion; // señaliza que llegó una nueva instruccion a interpretar
 
     t_contexto_ejecucion* contexto_pendiente; // contexto de ejecucion del proceso actualmente en CPU. Puede ser NULL si no hay proceso cargado
@@ -30,5 +29,8 @@ typedef struct {
 
 t_estado_cpu* estado_cpu_create();
 void estado_cpu_destroy(t_estado_cpu* estado);
+
+// Cuidado que esta funcion tiene mutex internos
+void estado_cpu_reset(t_estado_cpu* estado);
 
 #endif

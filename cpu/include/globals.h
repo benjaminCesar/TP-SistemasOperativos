@@ -19,8 +19,6 @@
 #include <tads/instruccion.h>
 
 #include "./tads_locales/estado_cpu.h"
-
-extern int variable_global;
 typedef struct {
     char* log_level;
 

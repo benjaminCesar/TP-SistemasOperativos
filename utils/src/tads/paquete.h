@@ -21,7 +21,11 @@ typedef enum {
   HANDSHAKE,
   PID,
   INTERRUPCION,
+
+  // Pertenecen al mismo TAD, pero se diferencian por el codigo de operacion
   CONTEXTO_EJECUCION,
+  GUARDAR_CONTEXTO,
+
   INSTRUCCION_A_INTERPRETAR,
   PETICION_CONTEXTO,
   PETICION_INSTRUCCION,

@@ -9,7 +9,7 @@ void* escuchar_km() {
                 log_debug(logger, "KERNEL_MEMORY se desconectó. Finalizando escucha.");
                 return NULL; // Salimos del hilo de escucha
             case RECV_ERROR:
-                log_debug(logger, "Error al recibir paquete de KERNEL_MEMORY. Finalizando escucha.");
+                log_debug(logger, "Error al recibir paquete de KERNEL_MEMORY.");
                 continue; // Volvemos a empezar el ciclo de escucha a pesar del error
             default:
                 break; // Continuamos con el procesamiento del paquete recibido
@@ -37,6 +37,10 @@ void* escuchar_km() {
                 t_instruccion_a_interpretar* instruccion = instruccion_a_interpretar_deserializar(paquete->buffer);
 
                 pthread_mutex_lock(&cpu_estado->mutex);
+                if (cpu_estado->instruccion_pendiente != NULL) {
+                    log_error(logger, "PID: %d - Llegó una nueva instrucción a interpretar mientras había otra pendiente. Se sobreescribe la instrucción pendiente.", cpu_estado->pid_actual);
+                    instruccion_a_interpretar_destroy(cpu_estado->instruccion_pendiente);
+                }
                 cpu_estado->instruccion_pendiente = instruccion_a_interpretar_create(instruccion->instruccion); // Creamos una nueva instruccion a interpretar para guardarla en el estado de la CPU. Luego la destruimos a esta instruccion deserializada
                 pthread_mutex_unlock(&cpu_estado->mutex); 
                 

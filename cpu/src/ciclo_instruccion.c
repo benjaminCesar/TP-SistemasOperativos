@@ -5,14 +5,69 @@ void ciclo_instruccion() {
 		fetch();
         
         pthread_mutex_lock(&cpu_estado->mutex);
-        log_info(logger, "PID:%d - FETCH - Program Counter:%d", cpu_estado->pid_actual, cpu_estado->contexto_pendiente->PC);
+        log_info(logger, "PID: %d - FETCH - Program Counter: %d", cpu_estado->pid_actual, cpu_estado->contexto_pendiente->PC);
 		pthread_mutex_unlock(&cpu_estado->mutex);
         
         sem_wait(&cpu_estado->sem_recepcion_instruccion);
 		t_instruccion* instruccion = decode();
 		EjecutadorInstruccion execute = execute_factory(instruccion->codigo_instruccion);	
-		execute(instruccion);
-		check_interrupt(); // Debe romper el while del ciclo_instruccion en caso de que haya alguna interrupcion
+		t_resultado_execute* resultado = execute(instruccion);
+
+		// Se suma 1 al PC si no fue modificado
+		if (!resultado->modifico_pc) {
+			pthread_mutex_lock(&cpu_estado->mutex);
+			cpu_estado->contexto_pendiente->PC += 1;
+			pthread_mutex_unlock(&cpu_estado->mutex);
+		}
+
+		// Interrupciones internas CPU (SYSCALL y SEG_FAULT)
+		if (resultado->tipo == RES_SYSCALL) {
+			
+			pthread_mutex_lock(&cpu_estado->mutex);
+			enviar_contexto_a_kernel_memory(cpu_estado->contexto_pendiente);
+			pthread_mutex_unlock(&cpu_estado->mutex);
+			
+			estado_cpu_reset(cpu_estado);
+			enviar_syscall_a_kernel_scheduler(instruccion);
+
+			resultado_execute_destroy(resultado);
+			instruccion_destroy(instruccion);
+			break;
+		} else if (resultado->tipo == RES_SEG_FAULT) {
+			
+			pthread_mutex_lock(&cpu_estado->mutex);
+			enviar_contexto_a_kernel_memory(cpu_estado->contexto_pendiente);
+			pthread_mutex_unlock(&cpu_estado->mutex);
+			
+			estado_cpu_reset(cpu_estado);
+			enviar_proceso_a_kernel_scheduler(instruccion->pid, SEG_FAULT);
+
+			resultado_execute_destroy(resultado);
+			instruccion_destroy(instruccion);
+			break;
+		}
+		resultado_execute_destroy(resultado);
+		
+		uint32_t pid = instruccion->pid;
+		instruccion_destroy(instruccion);
+		
+		// Interrupciones externas CPU (las que recibe de KERNEL_SCHEDULER)
+		
+		if (check_interrupt()) {
+			pthread_mutex_lock(&cpu_estado->mutex);
+			t_codigo_interrupcion codigo = cpu_estado->interrupcion_pendiente->codigo;
+			enviar_contexto_a_kernel_memory(cpu_estado->contexto_pendiente);
+			pthread_mutex_unlock(&cpu_estado->mutex);
+
+			estado_cpu_reset(cpu_estado);
+			enviar_proceso_a_kernel_scheduler(pid, codigo);
+			break;
+		}
+
+		pthread_mutex_lock(&cpu_estado->mutex);
+		instruccion_a_interpretar_destroy(cpu_estado->instruccion_pendiente);
+		cpu_estado->instruccion_pendiente = NULL;
+		pthread_mutex_unlock(&cpu_estado->mutex);
 	}
 }
 
@@ -32,6 +87,7 @@ void fetch() {
 t_instruccion* decode() {
 	pthread_mutex_lock(&cpu_estado->mutex);
     char** a_interpretar = string_split(cpu_estado->instruccion_pendiente->instruccion, " ");
+	uint32_t pid_copia = cpu_estado->pid_actual;
     pthread_mutex_unlock(&cpu_estado->mutex);
 
 	t_codigo_instruccion codigo_instruccion = obtener_codigo_instruccion(a_interpretar[0]);
@@ -39,10 +95,8 @@ t_instruccion* decode() {
 	for (int i = 1; a_interpretar[i] != NULL; i++) {
 		list_add(argumentos, a_interpretar[i]);
 	}
-
-    pthread_mutex_lock(&cpu_estado->mutex);    
-	t_instruccion* instruccion = instruccion_create(cpu_estado->pid_actual, codigo_instruccion, argumentos);
-    pthread_mutex_unlock(&cpu_estado->mutex); 
+ 
+	t_instruccion* instruccion = instruccion_create(pid_copia, codigo_instruccion, argumentos);
 	
 	list_destroy_and_destroy_elements(argumentos, free);
 	string_array_destroy(a_interpretar);
@@ -50,7 +104,7 @@ t_instruccion* decode() {
 }
 
 t_codigo_instruccion obtener_codigo_instruccion(char* str_codigo_instruccion) {
-    t_codigo_instruccion codigo_instruccion;
+    t_codigo_instruccion codigo_instruccion = -1; // Valor inválido para detectar códigos de instrucción desconocidos
 	if (strcmp(str_codigo_instruccion, "NOOP") == 0) {
 		codigo_instruccion = NOOP;
 	}
@@ -152,4 +206,68 @@ EjecutadorInstruccion execute_factory(t_codigo_instruccion codigo_instruccion) {
             log_error(logger, "Codigo de instruccion desconocido: %d", codigo_instruccion);
             return NULL;
 	}
+}
+
+void enviar_contexto_a_kernel_memory(t_contexto_ejecucion* contexto) {
+	t_buffer* buffer = contexto_ejecucion_serializar(contexto);
+	t_paquete* paquete = paquete_create(GUARDAR_CONTEXTO, buffer);
+	paquete_send(paquete, km_cliente);
+	paquete_destroy(paquete);
+}
+
+void enviar_syscall_a_kernel_scheduler(t_instruccion* instruccion) {
+    t_buffer* buffer = instruccion_serializar(instruccion);
+    t_paquete* paquete = paquete_create(SYSCALL, buffer);
+    paquete_send(paquete, ks_cliente);
+    paquete_destroy(paquete);
+}
+
+void enviar_proceso_a_kernel_scheduler(uint32_t pid, t_codigo_interrupcion codigo) {
+	t_interrupcion* interrupcion = NULL;
+	t_buffer* buffer = NULL;
+	t_paquete* paquete = NULL;
+
+	switch (codigo) {
+		case SEG_FAULT:
+			log_debug(logger, "PID: %d - Enviando a KERNEL_SCHEDULER interrupcion por SEG_FAULT", pid);
+			interrupcion = interrupcion_create(pid, codigo, "Error: Segmentation Fault (SEG_FAULT)");
+			buffer = interrupcion_serializar(interrupcion);
+			break;
+
+		case FIN_QUANTUM:
+			log_debug(logger, "PID: %d - Enviando a KERNEL_SCHEDULER interrupcion por FIN_QUANTUM", pid);
+			interrupcion = interrupcion_create(pid, codigo, "Desalojo por fin de quantum (FIN_QUANTUM)");
+			buffer = interrupcion_serializar(interrupcion);
+			break;
+
+		case DESALOJO_PRIORIDAD:
+			log_debug(logger, "PID: %d - Enviando a KERNEL_SCHEDULER interrupcion por DESALOJO_PRIORIDAD", pid);
+			interrupcion = interrupcion_create(pid, codigo, "Desalojo por prioridad (DESALOJO_PRIORIDAD)");
+			buffer = interrupcion_serializar(interrupcion);
+			break;
+
+		case DESALOJO_COMPACTACION:
+			log_debug(logger, "PID: %d - Enviando a KERNEL_SCHEDULER interrupcion por DESALOJO_COMPACTACION", pid);
+			interrupcion = interrupcion_create(pid, codigo, "Desalojo por compactacion de memoria (DESALOJO_COMPACTACION)");
+			buffer = interrupcion_serializar(interrupcion);
+			break;
+
+		default:
+			log_error(logger, "PID: %d - Interrupcion con codigo desconocido: %d. No se envia a KERNEL_SCHEDULER", pid, codigo);
+			break;
+	}
+
+	if(buffer != NULL) {
+		paquete = paquete_create(INTERRUPCION, buffer);
+		paquete_send(paquete, ks_cliente);
+		paquete_destroy(paquete);
+		interrupcion_destroy(interrupcion);
+	}
+}
+
+bool check_interrupt() {
+	pthread_mutex_lock(&cpu_estado->mutex);
+	bool hay_interrupcion = cpu_estado->hay_interrupcion;
+	pthread_mutex_unlock(&cpu_estado->mutex);
+	return hay_interrupcion;
 }

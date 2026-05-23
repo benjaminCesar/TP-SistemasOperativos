@@ -21,18 +21,27 @@ int main(int argc, char* argv[]) {
     cargar_configuracion(argv[1]);
     iniciar_logger();
 
-    // TODO definir estructuras de datos necesarias para el modulo CPU
-    // TODO inicializar estructuras de datos necesarias para el modulo CPU
-
     //conectar a kernel_scheduler
     conectarse_a_kernel_scheduler();
     log_debug(logger, "Conectado a Kernel Scheduler");
-    send(ks_cliente, &cpu_id, sizeof(cpu_id), 0); // Se envia CPU Id a KERNEL_SCHEDULER
+    int err = send(ks_cliente, &cpu_id, sizeof(cpu_id), 0); // Se envia CPU Id a KERNEL_SCHEDULER
+    if (err <= 0) {
+        log_debug(logger, "Error al enviar CPU ID a KERNEL_SCHEDULER");
+
+        finalizar_modulo();
+        abort();
+    }
 
     //conectar a kernel_memory
     conectarse_a_kernel_memory();
     log_debug(logger, "Conectado a Kernel Memory");
-    send(km_cliente, &cpu_id, sizeof(cpu_id), 0); // Se envia CPU Id a KERNEL_SCHEDULER
+    err = send(km_cliente, &cpu_id, sizeof(cpu_id), 0); // Se envia CPU Id a KERNEL_SCHEDULER
+    if (err <= 0) {
+        log_debug(logger, "Error al enviar CPU ID a KERNEL_MEMORY");
+
+        finalizar_modulo();
+        abort();
+    }
 
     //Como reconocer los distintos memory sticks que se pueden ir conectando en medio de la ejecucion?? Y conectarse a ellos??
     // Ver para Checkpoint-3
@@ -98,8 +107,8 @@ void cargar_configuracion(char* path_config) {
 }
 
 void iniciar_logger() {
-    char log_path[20];
-    char log_name[20];
+    char log_path[64];
+    char log_name[64];
     sprintf(log_path, "./cpu_%d.log", cpu_id);
     sprintf(log_name, "CPU N°%d", cpu_id);
     logger = log_create(log_path, log_name, 1, log_level_from_string(config_cpu.log_level));
@@ -194,7 +203,7 @@ void solicitar_contexto_ejecucion() {
 }
 
 void finalizar_modulo() {
-    estado_cpu_destroy(cpu_estado);
+    if (cpu_estado != NULL) estado_cpu_destroy(cpu_estado);
     
     if (ks_cliente >= 0) liberar_conexion(ks_cliente);
     if (km_cliente >= 0) liberar_conexion(km_cliente);
