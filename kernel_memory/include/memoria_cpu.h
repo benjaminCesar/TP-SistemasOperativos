@@ -6,6 +6,6 @@
 #include <commons/string.h>
 #include <conexiones/cliente.h>
 
-void* atender_peticiones_cpu(void* args);
+void atender_peticiones_cpu(int fd_cpu);
 
 #endif

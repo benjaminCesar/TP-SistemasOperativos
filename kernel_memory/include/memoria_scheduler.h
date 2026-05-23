@@ -6,6 +6,6 @@
 #include <commons/string.h>
 #include <conexiones/cliente.h>
 
-void* atender_memoria_scheduler(void* args);
+void atender_memoria_scheduler(int fd_kernel);
 
 #endif

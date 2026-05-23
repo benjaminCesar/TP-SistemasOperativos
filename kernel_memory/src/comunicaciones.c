@@ -21,30 +21,22 @@ void* atender_nuevo_cliente(void* fd_cliente_ptr) {
 
     switch (handshake->codigo_modulo) {
 
-        case KERNEL_SCHEDULER:{
+        case KERNEL_SCHEDULER: {
             fd_kernel_scheduler = fd_cliente;
             paquete_destroy(paquete);
             uint8_t respuesta = 1;
-            send(fd_cliente, &respuesta, sizeof(uint8_t), 0);
-            log_info(logger, "## Kernel Scheduler Conectado - FD del socket: %d", fd_cliente);
-            int* fd_ptr = malloc(sizeof(int));
-            *fd_ptr = fd_cliente;
-            pthread_t hilo;
-            pthread_create(&hilo, NULL, atender_memoria_scheduler, fd_ptr);
-            pthread_detach(hilo);
+            send(fd_kernel_scheduler, &respuesta, sizeof(uint8_t), 0);
+            log_info(logger, "## Kernel Scheduler Conectado - FD del socket: %d", fd_kernel_scheduler);
+            atender_memoria_scheduler(fd_kernel_scheduler);
             break;
         }
 
-        case CPU:{
+        case CPU: {
             paquete_destroy(paquete);
             uint8_t respuesta = 1;
             send(fd_cliente, &respuesta, sizeof(uint8_t), 0);
             log_info(logger, "## CPU Conectada - FD del socket: %d", fd_cliente);
-            int* fd_ptr = malloc(sizeof(int));
-            *fd_ptr = fd_cliente;
-            pthread_t hilo;
-            pthread_create(&hilo, NULL, atender_peticiones_cpu, fd_ptr);
-            pthread_detach(hilo);
+            atender_peticiones_cpu(fd_cliente);
             break;
         }
 

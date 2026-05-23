@@ -1,8 +1,6 @@
 #include "../include/memoria_cpu.h"
 
-void* atender_peticiones_cpu(void* args) {
-    int fd_cpu = *(int*)args;
-    free(args);
+void atender_peticiones_cpu(int fd_cpu) {
 
     while (1) {
         t_paquete* paquete = paquete_recv(fd_cpu);
@@ -139,5 +137,5 @@ void* atender_peticiones_cpu(void* args) {
     }
 
     close(fd_cpu);
-    return NULL;
+    return;
 }
