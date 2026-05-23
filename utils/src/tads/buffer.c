@@ -60,18 +60,20 @@ uint8_t buffer_read_uint8(t_buffer *buffer) {
   return data;
 }
 
-// Agrega string al buffer con un uint32_t adelante indicando su longitud
+// Agrega string al buffer con un uint32_t adelante indicando su longitud, incluyendo el terminador '\0'
 void buffer_add_string(t_buffer *buffer, uint32_t length, char *string) {
-  buffer_add_uint32(buffer, length);
-  memcpy(buffer->stream + buffer->offset, string, length);
-  buffer->offset += length;
+  // length debe ser strlen(string), el byte adicional para '\0' se transmite automáticamente
+  buffer_add_uint32(buffer, length + 1);
+  memcpy(buffer->stream + buffer->offset, string, length + 1);
+  buffer->offset += length + 1;
 }
 
 // Lee un string y su longitud del buffer y avanza el offset
 char *buffer_read_string(t_buffer *buffer, uint32_t *length) {
-    *length = buffer_read_uint32(buffer);
-    char *string = malloc(*length);
-    memcpy(string, buffer->stream + buffer->offset, *length);
-    buffer->offset += *length;
+    uint32_t size_with_terminator = buffer_read_uint32(buffer);
+    *length = size_with_terminator - 1;
+    char *string = malloc(size_with_terminator);
+    memcpy(string, buffer->stream + buffer->offset, size_with_terminator);
+    buffer->offset += size_with_terminator;
     return string;
 }

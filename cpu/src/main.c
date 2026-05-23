@@ -1,8 +1,13 @@
-#include "../include/globals.h"
+//#include "../include/globals.h"
+#include "../include/escuchar_ks.h"
+#include "../include/escuchar_km.h"
+#include "../include/ciclo_instruccion.h"
 
 void cargar_configuracion(char* path_config);
+void iniciar_logger();
 void conectarse_a_kernel_scheduler();
 void conectarse_a_kernel_memory();
+void solicitar_contexto_ejecucion();
 void finalizar_modulo();
 
 /*
@@ -11,30 +16,36 @@ MODULO: CPU
 	CLIENTE DE: KERNEL_SCHEDULER, KERNEL_MEMORY, MEMORY_STICKs
 */
 int main(int argc, char* argv[]) {
-    int identificador = atoi(argv[2]);
-    //cargar_configuracion(argv[1]);
-    cargar_configuracion("./cpu.config");
+    cpu_id = atoi(argv[2]);
 
-    char log_path[20];
-    char log_name[20];
-    sprintf(log_path, "./cpu_%d.log", identificador);
-    sprintf(log_name, "CPU N°%d", identificador);
-    logger = log_create(log_path, log_name, 1, log_level_from_string(config_cpu.log_level));
-    if (logger == NULL) {
-        fprintf(stderr, "Error: no se inicio el log correctamente");
-        config_destroy(config);
-        abort();
-    }
+    cargar_configuracion(argv[1]);
+    iniciar_logger();
 
     //conectar a kernel_scheduler
     conectarse_a_kernel_scheduler();
     log_debug(logger, "Conectado a Kernel Scheduler");
+    int err = send(ks_cliente, &cpu_id, sizeof(cpu_id), 0); // Se envia CPU Id a KERNEL_SCHEDULER
+    if (err <= 0) {
+        log_debug(logger, "Error al enviar CPU ID a KERNEL_SCHEDULER");
+
+        finalizar_modulo();
+        abort();
+    }
 
     //conectar a kernel_memory
     conectarse_a_kernel_memory();
     log_debug(logger, "Conectado a Kernel Memory");
+    err = send(km_cliente, &cpu_id, sizeof(cpu_id), 0); // Se envia CPU Id a KERNEL_SCHEDULER
+    if (err <= 0) {
+        log_debug(logger, "Error al enviar CPU ID a KERNEL_MEMORY");
 
-   //Como reconocer los distintos memory sticks que se pueden ir conectando en medio de la ejecucion?? Y conectarse a ellos??
+        finalizar_modulo();
+        abort();
+    }
+
+    //Como reconocer los distintos memory sticks que se pueden ir conectando en medio de la ejecucion?? Y conectarse a ellos??
+    // Ver para Checkpoint-3
+    /*
     uint8_t ms_respuesta = 0;
     ms_cliente = crear_conexion(config_cpu.ip_ms, config_cpu.puerto_ms, logger);
     t_handshake* ms_handshake = handshake_create(CPU);
@@ -50,8 +61,28 @@ int main(int argc, char* argv[]) {
         finalizar_modulo();
         abort();
     }
+    */
 
-    sleep(20);
+    cpu_estado = estado_cpu_create();
+
+    // Hilo de escucha de KERNEL_SCHEDULER
+    pthread_t hilo_escucha_ks;
+    pthread_create(&hilo_escucha_ks, NULL, (void*) escuchar_ks, NULL);
+    pthread_detach(hilo_escucha_ks);
+
+    // Hilo de escucha de KERNEL_MEMORY
+    pthread_t hilo_escucha_km;
+    pthread_create(&hilo_escucha_km, NULL, (void*) escuchar_km, NULL);
+    pthread_detach(hilo_escucha_km);
+
+    // Ciclo de vida del modulo CPU
+    while(1) {
+        sem_wait(&cpu_estado->sem_recepcion_pid);
+        solicitar_contexto_ejecucion(); // paquete_send a km_cliente con el pid recibido de ks_cliente
+        sem_wait(&cpu_estado->sem_recepcion_contexto);
+        ciclo_instruccion();
+    }
+
     finalizar_modulo();
     return 0;
 }
@@ -75,6 +106,19 @@ void cargar_configuracion(char* path_config) {
     config_cpu.puerto_ms = config_get_string_value(config, "PUERTO_MS");
 }
 
+void iniciar_logger() {
+    char log_path[64];
+    char log_name[64];
+    sprintf(log_path, "./cpu_%d.log", cpu_id);
+    sprintf(log_name, "CPU N°%d", cpu_id);
+    logger = log_create(log_path, log_name, 1, log_level_from_string(config_cpu.log_level));
+    if (logger == NULL) {
+        fprintf(stderr, "Error: no se inicio el log correctamente");
+        config_destroy(config);
+        abort();
+    }
+}
+
 void conectarse_a_kernel_scheduler() {
     uint8_t respuesta = 0;
 
@@ -85,13 +129,12 @@ void conectarse_a_kernel_scheduler() {
 
     t_handshake* ks_handshake = handshake_create(CPU);
     t_paquete* ks_handshake_paquete = paquete_create(HANDSHAKE, handshake_serializar(ks_handshake));
-    
+
     int err = paquete_send(ks_handshake_paquete, ks_cliente);
     handshake_destroy(ks_handshake);
     paquete_destroy(ks_handshake_paquete);
     if (err <= 0) {
         log_debug(logger, "Error al enviar handshake a KERNEL_SCHEDULER");
-        liberar_conexion(ks_cliente);
 
         finalizar_modulo();
         abort();
@@ -100,14 +143,12 @@ void conectarse_a_kernel_scheduler() {
     err = recv(ks_cliente, &respuesta, sizeof(uint8_t), MSG_WAITALL);
     if (err <= 0) {
         log_debug(logger, "Error al recibir respuesta del handshake con KERNEL_SCHEDULER");
-        liberar_conexion(ks_cliente);
 
         finalizar_modulo();
         abort();
     }
     if(!respuesta) {
         log_debug(logger, "KERNEL_SCHEDULER rechazo el handshake. Respuesta: %d", respuesta);
-        liberar_conexion(ks_cliente);
 
         finalizar_modulo();
         abort();
@@ -124,13 +165,12 @@ void conectarse_a_kernel_memory() {
 
     t_handshake* km_handshake = handshake_create(CPU);
     t_paquete* km_handshake_paquete = paquete_create(HANDSHAKE, handshake_serializar(km_handshake));
-    
+
     int err = paquete_send(km_handshake_paquete, km_cliente);
     handshake_destroy(km_handshake);
     paquete_destroy(km_handshake_paquete);
     if (err <= 0) {
         log_debug(logger, "Error al enviar handshake a KERNEL_MEMORY");
-        liberar_conexion(ks_cliente);
 
         finalizar_modulo();
         abort();
@@ -139,22 +179,36 @@ void conectarse_a_kernel_memory() {
     err = recv(km_cliente, &respuesta, sizeof(uint8_t), MSG_WAITALL);
     if (err <= 0) {
         log_debug(logger, "Error al recibir respuesta del handshake con KERNEL_MEMORY");
-        liberar_conexion(ks_cliente);
 
         finalizar_modulo();
         abort();
     }
     if (!respuesta) {
         log_debug(logger, "KERNEL_MEMORY rechazo el handshake. Respuesta: %d", respuesta);
-        liberar_conexion(ks_cliente);
-        liberar_conexion(km_cliente);
+
         finalizar_modulo();
         abort();
     }
 }
 
-void finalizar_modulo() {
-    config_destroy(config);
+void solicitar_contexto_ejecucion() {
+    pthread_mutex_lock(&cpu_estado->mutex);
+	t_peticion_contexto* contexto = peticion_contexto_create(cpu_estado->pid_actual);
+    pthread_mutex_unlock(&cpu_estado->mutex);
 
-    log_destroy(logger);
+	t_paquete* paquete = paquete_create(PETICION_CONTEXTO, peticion_contexto_serializar(contexto));
+	paquete_send(paquete, km_cliente);
+	paquete_destroy(paquete);
+	peticion_contexto_destroy(contexto);
+}
+
+void finalizar_modulo() {
+    if (cpu_estado != NULL) estado_cpu_destroy(cpu_estado);
+    
+    if (ks_cliente >= 0) liberar_conexion(ks_cliente);
+    if (km_cliente >= 0) liberar_conexion(km_cliente);
+    // TODO liberar conexion con memory_stick(s) 
+
+    if (logger != NULL) log_destroy(logger);   
+    if (config != NULL) config_destroy(config);
 }
