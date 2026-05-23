@@ -1,7 +1,8 @@
-#include <utils/hello.h>
 #include "../include/globals.h"
 
 void cargar_configuracion(char* path_config);
+void conectarse_a_kernel_memory();
+void finalizar_modulo();
 
 /*
 MODULO: SWAP
@@ -17,6 +18,11 @@ int main(int argc, char* argv[]) {
         abort();
     }
     
+    conectarse_a_kernel_memory();
+    log_info(logger, "## Conectado a Kernel Memory");
+
+    sleep(20);
+    finalizar_modulo();
     return 0;
 }
 
@@ -36,4 +42,47 @@ void cargar_configuracion(char* path_config) {
     config_swap.puerto_km      = config_get_string_value(config, "PUERTO_KM");
 }
 
+void conectarse_a_kernel_memory() {
+    uint8_t respuesta = 0;
 
+    log_debug(logger, "Aguardando que KERNEL_MEMORY inicie el servidor");
+    do {
+        km_cliente = crear_conexion(config_swap.ip_km, config_swap.puerto_km, logger);
+    } while (km_cliente < 0);
+    
+    t_handshake* km_handshake = handshake_create(SWAP);
+    t_paquete* handshake_paquete = paquete_create(HANDSHAKE, handshake_serializar(km_handshake));
+    
+    int err = paquete_send(handshake_paquete, km_cliente);
+    paquete_destroy(handshake_paquete);
+    handshake_destroy(km_handshake);
+    if (err <= 0) {
+        log_debug(logger, "Error al enviar handshake a KERNEL_MEMORY");
+        liberar_conexion(km_cliente);
+
+        finalizar_modulo();
+        abort();
+    }
+
+    err = recv(km_cliente, &respuesta, sizeof(uint8_t), MSG_WAITALL);
+    if (err <= 0) {
+        log_debug(logger, "Error al recibir respuesta del handshake con KERNEL_MEMORY");
+        liberar_conexion(km_cliente);
+
+        finalizar_modulo();
+        abort();
+    }
+    if (!respuesta) {
+        log_debug(logger, "KERNEL_MEMORY rechazo el handshake. Respuesta: %d", respuesta);
+        liberar_conexion(km_cliente);
+
+        finalizar_modulo();
+        abort();
+    }
+}
+
+void finalizar_modulo() {
+    config_destroy(config);
+
+    log_destroy(logger);
+}

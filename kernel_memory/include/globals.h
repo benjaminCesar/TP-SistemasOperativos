@@ -1,10 +1,20 @@
 #ifndef KM_GLOBALS_H_
 #define KM_GLOBALS_H_
 
+#include <stdint.h>
+#include <sys/socket.h>
+#include <pthread.h>
+
+#include <commons/string.h>
 #include <commons/config.h>
 #include <commons/log.h>
 #include <pthread.h>
 #include <stdint.h>
+
+#include <utils/hello.h>
+#include <conexiones/servidor.h>
+#include <tads/paquete.h>
+#include <tads/handshake.h>
 
 extern int variable_global;
 
@@ -44,6 +54,10 @@ typedef struct {
     pthread_mutex_t mutex;
 }t_lista;
 
+// Conexiones
+extern int fd_kernel_scheduler;        
+extern int fd_swap;
+
 // Variables Globales
 extern t_km_config config_km;
 extern t_log* logger;
@@ -53,11 +67,8 @@ extern t_lista* lista_cpus;
 extern t_lista* lista_sticks;
 extern t_lista* lista_procesos;
 
-extern uint32_t tamanio_memoria_total; // Contador global de bytes disponibles
-extern int fd_kernel_scheduler;        // Socket para avisarle al Scheduler (se setea cuando él se conecta)
-
-extern int fd_swap;
 extern int swap_block_size;
 extern int swap_tam_total;
+extern uint32_t tamanio_memoria_total; // Contador global de bytes disponibles
 
 #endif

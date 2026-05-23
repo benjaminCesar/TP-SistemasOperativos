@@ -1,8 +1,17 @@
 #ifndef SWAP_GLOBALS_H_
 #define SWAP_GLOBALS_H_
 
-#include "commons/log.h"
-#include "commons/config.h"
+#include <stdint.h>
+#include <sys/socket.h>
+
+#include <commons/string.h>
+#include <commons/config.h>
+#include <commons/log.h>
+
+#include <utils/hello.h>
+#include <conexiones/cliente.h>
+#include <tads/paquete.h>
+#include <tads/handshake.h>
 
 extern int variable_global;
 
@@ -19,6 +28,7 @@ typedef struct {
 extern t_swap_config config_swap;
 extern t_log* logger;
 extern t_config* config;
+extern int km_cliente;
 
 
 #endif

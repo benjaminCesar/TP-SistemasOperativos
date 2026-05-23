@@ -3,7 +3,7 @@
 int iniciar_servidor(char* puerto, t_log* logger) {
   int fd_escucha, err;
 
-  struct addrinfo hints, *server_info, *p;
+  struct addrinfo hints, *server_info;
 
   memset(&hints, 0, sizeof(hints));
   hints.ai_family = AF_INET;
@@ -13,7 +13,7 @@ int iniciar_servidor(char* puerto, t_log* logger) {
   err = getaddrinfo(NULL, puerto, &hints, &server_info);
   if (err != 0) {
     log_error(logger, "getaddrinfo: %s", gai_strerror(err));
-    abort();
+    return -1; // Manejar el error en el caller
   }
 
   // Creamos el socket de escucha del servidor
@@ -23,7 +23,7 @@ int iniciar_servidor(char* puerto, t_log* logger) {
   if (fd_escucha == -1) {
     log_error(logger, "socket: %s", strerror(errno));
     freeaddrinfo(server_info);
-    abort();
+    return -1; // Manejar el error en el caller
   }
 
   // Asociamos el socket a un puerto
@@ -32,7 +32,7 @@ int iniciar_servidor(char* puerto, t_log* logger) {
     log_error(logger, "setsockopt: %s", strerror(errno));
     close(fd_escucha);
     freeaddrinfo(server_info);
-    abort();
+    return -1; // Manejar el error en el caller
   }  
 
   err = bind(fd_escucha, server_info->ai_addr, server_info->ai_addrlen);
@@ -40,7 +40,7 @@ int iniciar_servidor(char* puerto, t_log* logger) {
     log_error(logger, "bind: %s", strerror(errno));
     close(fd_escucha);
     freeaddrinfo(server_info);
-    abort();
+    return -1; // Manejar el error en el caller
   }  
 
   // Escuchamos las conexiones entrantes
@@ -49,7 +49,7 @@ int iniciar_servidor(char* puerto, t_log* logger) {
     log_error(logger, "listen: %s", strerror(errno));
     close(fd_escucha);
     freeaddrinfo(server_info);
-    abort();
+    return -1; // Manejar el error en el caller
   }
 
   freeaddrinfo(server_info);
@@ -62,12 +62,17 @@ int esperar_cliente(int socket_servidor, t_log* logger) {
     int socket_cliente;
     do {
         socket_cliente = accept(socket_servidor, NULL, NULL);
-    } while (socket_cliente == -1 && errno == EINTR);
+        if (socket_cliente == -1) {
+            if (errno == EINTR || errno == ECONNABORTED) {
+                // Errores recuperables: reintentar
+                continue;
+            }
+            // Error grave del socket servidor (ej: EBADF, EINVAL)
+            log_error(logger, "accept: %s", strerror(errno));
+            return -1; // Manejar el error en el caller
+        }
+    } while (socket_cliente == -1);
 
-    if (socket_cliente == -1) {
-        log_error(logger, "accept: %s", strerror(errno));
-        abort();
-    }
     log_trace(logger, "Se conecto un cliente!");
     return socket_cliente;
 }
