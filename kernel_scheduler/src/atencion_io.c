@@ -13,7 +13,6 @@ void atender_io(int fd_io) {
 			case PAQUETE:
 				t_list* p_list = paquete_deserializar(paquete->buffer);
 
-				// Hacemos lo que necesitemos
 				int pid = 0;
 				cambiar_exec_a_block_por_pid(pid,&cola_exec);
 

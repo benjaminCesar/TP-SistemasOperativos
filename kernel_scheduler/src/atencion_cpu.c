@@ -1,4 +1,6 @@
 #include "../include/atencion_cpu.h"
+#include <unistd.h>
+
 
 void atender_cpu(int fd_cpu) {
 	uint8_t respuesta = 1;
@@ -15,23 +17,28 @@ void atender_cpu(int fd_cpu) {
 		switch (paquete->codigo_operacion) {
 			// inicio nuevo proceso
 			case SYSCALL:
-
+                log_info(logger, "## Recibiendo SYSCALL de CPU-%d",fd_cpu); 
 				t_buffer* buffer = paquete_deserializar(paquete->buffer);
 				int pidProx = obtener_mayor_pid_todos_procesos() + 1;
-
-
+                t_process *nuevoP = crear_proceso_nuevo(pidProx,BAJA);
+                encolar(&cola_new, nuevoP); 
 				paquete_destroy(paquete);
+                free(nuevoP);
+                break;
 			case INTERRUPCION:
-				t_buffer* buffer = paquete_deserializar(paquete->buffer);
-
+                log_info(logger, "## Recibiendo INTERRUPCION de CPU-%d",fd_cpu); 
+				
 				paquete_destroy(paquete);
-
+                break;
 			default:
-				// TODO manejar error de codigo operacion desconocido
+				log_warning(logger, "## Operacion desconocida de CPU-%d",fd_cpu);
 				break;
 		}
 		
 		paquete_destroy(paquete);
+
+        // TODO el como
+        planificarLargoPlazo(logger, &cola_new, &cola_ready);
 	}
 }
 
@@ -87,7 +94,7 @@ void planificarCortoPlazo(t_log *logger, char** planAlg, t_cola_proc* cola_ready
 	}
 
     else {
-        log_warn(logger, "ALG. (%s) NO ENCONTRADO!", planAlg); 
+        log_warning(logger, "ALG. (%s) NO ENCONTRADO!", planAlg); 
     }
 }
 

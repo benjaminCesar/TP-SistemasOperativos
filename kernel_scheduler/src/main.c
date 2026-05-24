@@ -2,6 +2,8 @@
 #include "../include/atencion_cpu.h"
 #include "../include/atencion_io.h"
 
+void* atender_cliente(void* fd_conexion_ptr);
+
 /*
 MODULO: KERNEL_SCHEDULER
 	SERVIDOR DE: CPUs, IOs
