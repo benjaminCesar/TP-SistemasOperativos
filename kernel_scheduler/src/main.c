@@ -2,11 +2,6 @@
 #include "../include/atencion_cpu.h"
 #include "../include/atencion_io.h"
 
-void cargar_configuracion(char* path_config);
-void conectarse_a_kernel_memory();
-void* atender_cliente(void* fd_conexion_ptr);
-void finalizar_modulo();
-
 /*
 MODULO: KERNEL_SCHEDULER
 	SERVIDOR DE: CPUs, IOs
@@ -106,6 +101,10 @@ void conectarse_a_kernel_memory() {
         finalizar_modulo();
         abort();
     }
+
+    // TODO tengo que ver donde inicializo el proceso 0 y la lista
+    initColas(logger);
+    crear_proc_inicial(logger);
 }
 
 void* atender_cliente(void* fd_conexion_ptr) {
@@ -154,4 +153,18 @@ void finalizar_modulo() {
     
     log_destroy(logger);
     config_destroy(config);
+}
+
+
+void initColas(t_log *logger){
+    log_debug(logger, "inicializando colas de procesos");
+    init_cola(&cola_new);  
+    init_cola(&cola_ready);  
+    init_cola(&cola_exec); 
+}
+
+void crear_proc_inicial(t_log *logger){
+	log_debug(logger, "crando proceso inicial");
+	t_process *iniP = crear_proceso_nuevo(0, ALTA);
+    encolar(&cola_new, iniP); 
 }
