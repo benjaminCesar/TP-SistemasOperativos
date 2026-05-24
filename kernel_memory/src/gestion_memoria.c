@@ -1,0 +1,185 @@
+#include "../include/gestion_memoria.h"
+
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% INICIALIZACION Y FUNCIONES LISTA %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+//Inicializar lista y su semaforo
+t_lista* inicializarListaYSemaforo()
+{
+    //Cada lista tiene su mutex y su respectiva lista
+    t_lista* listaGenerica = malloc(sizeof(t_lista));
+    listaGenerica->lista = list_create();
+    pthread_mutex_init(&(listaGenerica->mutex), NULL);
+    return listaGenerica;
+}
+
+
+void destruirListaYSemaforo(t_lista* listaGenerica)
+{
+    // Destruir la lista
+    list_destroy(listaGenerica->lista);
+
+    // Destruir el mutex
+    pthread_mutex_destroy(&(listaGenerica->mutex));
+
+    // Liberar la memoria de la estructura
+    free(listaGenerica);
+}
+
+int tamanio_lista(t_lista* lista) {
+    pthread_mutex_lock(&lista->mutex);
+    int size = list_size(lista->lista);
+    pthread_mutex_unlock(&lista->mutex);
+    return size;
+}
+
+void agregar_a_lista(t_lista* lista, void* elemento) {
+    pthread_mutex_lock(&lista->mutex);
+    list_add(lista->lista, elemento);
+    pthread_mutex_unlock(&lista->mutex);
+}
+
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%STICKS%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+void registrar_stick(int fd, uint32_t tamanio) {
+    t_memory_stick* stick = malloc(sizeof(t_memory_stick));
+    stick->fd = fd;
+    stick->tamanio = tamanio;
+
+    // Agrego a la lista y aumento tamaño de memoria
+    pthread_mutex_lock(&lista_sticks->mutex);
+    stick->id = list_size(lista_sticks->lista);
+    list_add(lista_sticks->lista, stick);
+    tamanio_memoria_total += tamanio;
+    pthread_mutex_unlock(&lista_sticks->mutex);
+
+    log_info(logger, "## Memory Stick %d conectada (%u bytes). Memoria total actual: %u bytes", stick->id, tamanio, tamanio_memoria_total);
+
+    // Notifico al Kernel Scheduler
+    if (fd_kernel_scheduler != -1) {
+        t_buffer* buffer = buffer_create(sizeof(uint32_t));
+        buffer_add_uint32(buffer, tamanio_memoria_total);
+        t_paquete* paquete = paquete_create(MEMORIA_AMPLIADA, buffer);
+        
+        if (paquete_send(paquete, fd_kernel_scheduler) <= 0) {
+            log_error(logger, "No se pudo notificar al Kernel Scheduler sobre la ampliación.");
+        } else {
+            log_info(logger, "Notificado al Kernel Scheduler: Memoria ampliada.");
+        }
+        paquete_destroy(paquete);
+    }
+
+    // Notifico a todas a las cpus
+}
+
+int buscar_posicion_stick_por_fd(int fd) {
+    for (int i = 0; i < list_size(lista_sticks->lista); i++) {
+        t_memory_stick* stick = list_get(lista_sticks->lista, i);
+        if (stick->fd == fd) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void desconectar_stick(int fd) {
+    pthread_mutex_lock(&lista_sticks->mutex);
+    int posicion = buscar_posicion_stick_por_fd(fd);
+    if (posicion != -1) {
+        t_memory_stick* stick = list_remove(lista_sticks->lista, posicion);
+        free(stick);
+    }
+    pthread_mutex_unlock(&lista_sticks->mutex);
+
+    if (fd_kernel_scheduler != -1) {
+        t_buffer* buffer = buffer_create(0);
+        t_paquete* paquete = paquete_create(MEMORIA_CORRUPTA, buffer);
+        if (paquete_send(paquete, fd_kernel_scheduler) <= 0) {
+            log_error(logger, "No se pudo notificar al Scheduler.");
+        }
+        paquete_destroy(paquete);
+    }
+    // Notifico a las cpus
+
+    log_info(logger, "## Memory Stick desconectada - FD: %d. Memoria corrupta.", fd);
+}
+
+
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%KERNEL%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+int crear_proceso(uint32_t pid, char* path_instrucciones) {
+    t_proceso* proceso = malloc(sizeof(t_proceso));
+
+    proceso->path_instrucciones = strdup(path_instrucciones);
+    proceso->contexto_ejecucion = contexto_ejecucion_create(pid);
+    
+    // mutex o no mutex?
+    agregar_a_lista(lista_procesos, proceso);
+    
+    return 0; // TODO Check 3 - Retornar -1 o -2 según el tipo de error
+}
+
+int finalizar_proceso(uint32_t pid) {
+    pthread_mutex_lock(&lista_procesos->mutex);
+    
+    int posicion = -1;
+    for (int i = 0; i < list_size(lista_procesos->lista); i++) {
+        t_proceso* p = list_get(lista_procesos->lista, i);
+        if (p->contexto_ejecucion->pid == pid) {
+            posicion = i;
+            break;
+        }
+    }
+    
+    if (posicion != -1) {
+        t_proceso* proceso = list_remove(lista_procesos->lista, posicion);
+        free(proceso->path_instrucciones);
+        contexto_ejecucion_destroy(proceso->contexto_ejecucion);
+        free(proceso);
+        pthread_mutex_unlock(&lista_procesos->mutex);
+        return 0;
+    }
+    
+    pthread_mutex_unlock(&lista_procesos->mutex);
+    return -1;
+}
+
+
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%CPU%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+char* obtener_instruccion(char* path, uint32_t pc) {
+    FILE* archivo = fopen(path, "r");
+    if (!archivo) return NULL;
+
+    char* linea = NULL;
+    size_t len = 0;
+    uint32_t linea_actual = 0;
+
+    while (getline(&linea, &len, archivo) != -1) {
+        if (linea_actual == pc) {
+            fclose(archivo);
+            linea[strcspn(linea, "\n")] = '\0';
+            return linea;
+        }
+        linea_actual++;
+    }
+
+    free(linea);
+    fclose(archivo);
+    return NULL;
+}
+
+
+
+t_proceso* buscar_proceso_por_pid(uint32_t pid) {
+    pthread_mutex_lock(&lista_procesos->mutex);
+    t_proceso* encontrado = NULL;
+    for (int i = 0; i < list_size(lista_procesos->lista); i++) {
+        t_proceso* p = list_get(lista_procesos->lista, i);
+        if (p->contexto_ejecucion->pid == pid) {
+            encontrado = p;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&lista_procesos->mutex);
+    return encontrado;
+}
