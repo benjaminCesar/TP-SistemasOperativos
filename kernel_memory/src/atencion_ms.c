@@ -5,29 +5,18 @@ void atender_memory_stick(int fd_ms) {
 	send(fd_ms, &respuesta, sizeof(uint8_t), 0);
 
 	// TODO recibir Tamaño
-	log_info(logger, "## Memory Stick de <TAMAÑO> bytes Conectada"); 
+	//uint32_t tamanio = buffer_read_uint32(paquete->buffer);
+	log_info(logger, "## Memory Stick de <TAMAÑO> bytes Conectada");
+	//registrar_stick(fd_ms, tamanio);
 
 	// Ciclo escucha
 	while(1) {
 		t_paquete* paquete = paquete_recv(fd_ms);
-		if(paquete == NULL) break;
-
-		switch (paquete->codigo_operacion) {
-			case PAQUETE:
-				t_list* p_list = paquete_deserializar(paquete->buffer);
-
-				// Hacemos lo que necesitemos
-
-				list_destroy(p_list);
-				break;
-
-				// Evaluamos los demas codigos de operacion
-		
-			default:
-				// TODO manejar error de codigo operacion desconocido
-				break;
+		if(paquete == NULL){
+			desconectar_stick(fd_ms);
+			break;
 		}
-
+		
 		paquete_destroy(paquete);
 	}
 }

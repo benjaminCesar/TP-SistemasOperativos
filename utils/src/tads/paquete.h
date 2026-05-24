@@ -22,14 +22,17 @@ typedef enum {
   PID,
   INTERRUPCION,
 
+  SYSCALL,
+
+  //CPU-KM
+  PETICION_INSTRUCCION,
   // Pertenecen al mismo TAD, pero se diferencian por el codigo de operacion
-  CONTEXTO_EJECUCION,
+  PETICION_CONTEXTO,
   GUARDAR_CONTEXTO,
 
+  //KM-CPU
   INSTRUCCION_A_INTERPRETAR,
-  PETICION_CONTEXTO,
-  PETICION_INSTRUCCION,
-  SYSCALL,
+  CONTEXTO_EJECUCION,
   
   IO_SLEEP_REQUEST,
   IO_STDIN_REQUEST,
@@ -37,6 +40,21 @@ typedef enum {
 
   IO_STDIN_RESPONSE,
   IO_FIN_RESPONSE,
+
+  //KS-KM
+  INICIAR_PROCESO,
+  LEER_MEMORIA,
+  ESCRIBIR_MEMORIA,
+  ESPACIO_LIBRE,
+  CREAR_SEGMENTO,
+  FINALIZAR_PROCESO,
+
+  //KM-KS
+  MEMORIA_AMPLIADA,
+  MEMORIA_CORRUPTA,
+  MEMORIA_OK,
+  MEMORIA_ERROR,
+
   // ... otros códigos que vayamos agregando
 } t_codigo_operacion;
 
