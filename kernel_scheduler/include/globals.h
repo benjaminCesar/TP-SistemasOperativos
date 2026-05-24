@@ -72,4 +72,9 @@ typedef struct {
 
 extern t_cola_proc cola_new, cola_ready, cola_exec; 
 
+
+void init_cola(t_cola_proc* cola); 
+int obtener_mayor_pid_todos_procesos();
+int obtener_mayor_pid_de(t_cola_proc* cola_proc);
+
 #endif
