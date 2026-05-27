@@ -52,23 +52,23 @@ void registrar_stick(int fd, uint32_t tamanio) {
     tamanio_memoria_total += tamanio;
     pthread_mutex_unlock(&lista_sticks->mutex);
 
-    log_info(logger, "## Memory Stick %d conectada (%u bytes). Memoria total actual: %u bytes", stick->id, tamanio, tamanio_memoria_total);
+    log_info(logger, "## Memory Stick %d registrada (%u bytes). Memoria total actual: %u bytes", stick->id, tamanio, tamanio_memoria_total);
+
+    // Notifico a todas las CPUs conectadas
+    notificar_todas_cpus(stick, MEMORY_STICK_ALTA);
 
     // Notifico al Kernel Scheduler
     if (fd_kernel_scheduler != -1) {
         t_buffer* buffer = buffer_create(sizeof(uint32_t));
         buffer_add_uint32(buffer, tamanio_memoria_total);
         t_paquete* paquete = paquete_create(MEMORIA_AMPLIADA, buffer);
-        
         if (paquete_send(paquete, fd_kernel_scheduler) <= 0) {
-            log_error(logger, "No se pudo notificar al Kernel Scheduler sobre la ampliación.");
-        } else {
-            log_info(logger, "Notificado al Kernel Scheduler: Memoria ampliada.");
+            log_error(logger, "No se pudo notificar al Scheduler.");
         }
         paquete_destroy(paquete);
     }
 
-    // Notifico a todas a las cpus
+    log_info(logger, "Notificado al Kernel Scheduler: Memoria ampliada.");
 }
 
 int buscar_posicion_stick_por_fd(int fd) {
@@ -84,12 +84,20 @@ int buscar_posicion_stick_por_fd(int fd) {
 void desconectar_stick(int fd) {
     pthread_mutex_lock(&lista_sticks->mutex);
     int posicion = buscar_posicion_stick_por_fd(fd);
+    t_memory_stick* stick = NULL;
     if (posicion != -1) {
-        t_memory_stick* stick = list_remove(lista_sticks->lista, posicion);
-        free(stick);
+        stick = list_remove(lista_sticks->lista, posicion);
+        tamanio_memoria_total -= stick->tamanio;
     }
     pthread_mutex_unlock(&lista_sticks->mutex);
 
+    // Notifico a todas las CPUs conectadas
+    if (stick != NULL) {
+        notificar_todas_cpus(stick, MEMORY_STICK_BAJA);
+        free(stick);
+    }
+
+    // Notifico al Kernel Scheduler
     if (fd_kernel_scheduler != -1) {
         t_buffer* buffer = buffer_create(0);
         t_paquete* paquete = paquete_create(MEMORIA_CORRUPTA, buffer);
@@ -98,7 +106,6 @@ void desconectar_stick(int fd) {
         }
         paquete_destroy(paquete);
     }
-    // Notifico a las cpus
 
     log_info(logger, "## Memory Stick desconectada - FD: %d. Memoria corrupta.", fd);
 }
@@ -168,8 +175,6 @@ char* obtener_instruccion(char* path, uint32_t pc) {
     return NULL;
 }
 
-
-
 t_proceso* buscar_proceso_por_pid(uint32_t pid) {
     pthread_mutex_lock(&lista_procesos->mutex);
     t_proceso* encontrado = NULL;
@@ -182,4 +187,32 @@ t_proceso* buscar_proceso_por_pid(uint32_t pid) {
     }
     pthread_mutex_unlock(&lista_procesos->mutex);
     return encontrado;
+}
+
+void notificar_todas_cpus(t_memory_stick* stick, t_codigo_operacion operacion) {
+    pthread_mutex_lock(&lista_cpus->mutex);
+    for (int i = 0; i < list_size(lista_cpus->lista); i++) {
+        t_cpu* cpu = list_get(lista_cpus->lista, i);
+        if (operacion == MEMORY_STICK_ALTA)
+            notificacion_alta_stick_a_cpu(stick, cpu->fd);
+        else
+            notificacion_baja_stick_a_cpu(stick, cpu->fd);
+    }
+    pthread_mutex_unlock(&lista_cpus->mutex);
+}
+
+void notificacion_alta_stick_a_cpu(t_memory_stick* stick, int fd_cpu) {
+    t_notificacion_stick* notificacion_stick = notificacion_stick_create(stick->id, stick->tamanio);
+    t_paquete* paquete = paquete_create(MEMORY_STICK_ALTA, notificacion_stick_serializar(notificacion_stick));
+    paquete_send(paquete, fd_cpu);
+    paquete_destroy(paquete);
+    notificacion_stick_destroy(notificacion_stick);
+}
+
+void notificacion_baja_stick_a_cpu(t_memory_stick* stick, int fd_cpu) {
+    t_buffer* buffer = buffer_create(sizeof(uint32_t));
+    buffer_add_uint32(buffer, stick->id);
+    t_paquete* paquete = paquete_create(MEMORY_STICK_BAJA, buffer);
+    paquete_send(paquete, fd_cpu);
+    paquete_destroy(paquete);
 }

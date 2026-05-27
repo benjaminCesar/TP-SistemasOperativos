@@ -24,8 +24,10 @@
 #include <tads/peticion_contexto.h>
 #include <tads/contexto_ejecucion.h>
 #include <tads/instruccion_a_interpretar.h>
+#include <tads/notificacion_stick.h>
 
 // Comunicacion con MS
+#include <tads/operaciones_km_ms.h>
 
 // Comunicacion con SWAP
 
@@ -42,12 +44,16 @@ typedef struct {
     char* puerto_escucha;
 } t_km_config;
 
+typedef struct {
+    int fd;
+    int id;
+} t_cpu;
 
 typedef struct {
     int fd;
     uint32_t tamanio;
     int id;
-}t_memory_stick;
+} t_memory_stick;
 
 typedef struct {
     char* path_instrucciones;
@@ -60,7 +66,7 @@ typedef struct {
 {
     t_list* lista; 
     pthread_mutex_t mutex;
-}t_lista;
+} t_lista;
 
 // Conexiones
 extern int fd_escucha;

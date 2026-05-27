@@ -33,11 +33,15 @@ typedef enum {
   //KM-CPU
   INSTRUCCION_A_INTERPRETAR,
   CONTEXTO_EJECUCION,
-  
+  MEMORY_STICK_ALTA,
+  MEMORY_STICK_BAJA,
+
+  //
   IO_SLEEP_REQUEST,
   IO_STDIN_REQUEST,
   IO_STDOUT_REQUEST,
 
+  //
   IO_STDIN_RESPONSE,
   IO_FIN_RESPONSE,
 
@@ -54,6 +58,9 @@ typedef enum {
   MEMORIA_CORRUPTA,
   MEMORIA_OK,
   MEMORIA_ERROR,
+
+  //MS-KM
+  REGISTRAR_STICK,
 
   // ... otros códigos que vayamos agregando
 } t_codigo_operacion;

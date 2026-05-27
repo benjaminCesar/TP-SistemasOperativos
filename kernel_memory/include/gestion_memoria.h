@@ -37,5 +37,10 @@ char* obtener_instruccion(char* path, uint32_t pc);
 
 t_proceso* buscar_proceso_por_pid(uint32_t pid);
 
+void notificar_todas_cpus(t_memory_stick* stick, t_codigo_operacion operacion);
+
+void notificacion_alta_stick_a_cpu(t_memory_stick* stick, int fd_cpu); 
+
+void notificacion_baja_stick_a_cpu(t_memory_stick* stick, int fd_cpu); 
 
 #endif

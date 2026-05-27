@@ -22,6 +22,10 @@ int main(int argc, char* argv[]) {
         abort();
     }
 
+    lista_cpus    = inicializarListaYSemaforo();
+    lista_sticks  = inicializarListaYSemaforo();
+    lista_procesos = inicializarListaYSemaforo();
+
     log_debug(logger, "Aguardando inicio de servidor");
     do {
         fd_escucha = iniciar_servidor(config_km.puerto_escucha, logger);

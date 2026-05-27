@@ -4,14 +4,16 @@ void atender_cpu(int fd_cpu) {
 	uint8_t respuesta = 1;
 	send(fd_cpu, &respuesta, sizeof(uint8_t), 0);
 
-	// TODO recibir ID CPU
+	// TODO recibir ID CPU, nuevo paquete??
     int cpu_id;
     recv(fd_cpu, &cpu_id, sizeof(int), MSG_WAITALL);
-	log_info(logger, "## CPU <ID CPU> Conectada"); 
+	log_info(logger, "## CPU %u Conectada", cpu_id); 
 
-    // TODO agregar CPU a la lista de CPUs conectadas(mutex)
+    t_cpu* cpu = malloc(sizeof(t_cpu));
+    cpu->fd = fd_cpu;
+    cpu->id = cpu_id;
 
-    // TODO notificar a la CPU los memory_sticks conectados
+    agregar_a_lista(lista_cpus, cpu);
 
 	// Ciclo escucha
 	while(1) {
