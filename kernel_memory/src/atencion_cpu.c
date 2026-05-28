@@ -4,15 +4,24 @@ void atender_cpu(int fd_cpu) {
 	uint8_t respuesta = 1;
 	send(fd_cpu, &respuesta, sizeof(uint8_t), 0);
 
-	// TODO recibir ID CPU, nuevo paquete??
-    int cpu_id;
-    recv(fd_cpu, &cpu_id, sizeof(int), MSG_WAITALL);
-	log_info(logger, "## CPU %u Conectada", cpu_id); 
+	// Esperar segundo paquete con el ID
+    t_paquete* paquete = paquete_recv(fd_cpu);
+    if (paquete == NULL) return;
+
+    if (paquete->codigo_operacion != REGISTRAR_CPU) {
+        log_error(logger, "CPU mandó código inesperado: %d", paquete->codigo_operacion);
+        paquete_destroy(paquete);
+        return;
+    }
+
+    int cpu_id = buffer_read_uint32(paquete->buffer);
+    paquete_destroy(paquete);
+
+    log_info(logger, "## CPU %d Conectada", cpu_id);
 
     t_cpu* cpu = malloc(sizeof(t_cpu));
     cpu->fd = fd_cpu;
     cpu->id = cpu_id;
-
     agregar_a_lista(lista_cpus, cpu);
 
 	// Ciclo escucha
