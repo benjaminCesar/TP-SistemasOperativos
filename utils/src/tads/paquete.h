@@ -25,6 +25,7 @@ typedef enum {
   SYSCALL,
 
   //CPU-KM
+  REGISTRAR_CPU,
   PETICION_INSTRUCCION,
   // Pertenecen al mismo TAD, pero se diferencian por el codigo de operacion
   PETICION_CONTEXTO,
