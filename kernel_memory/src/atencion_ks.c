@@ -16,23 +16,24 @@ void atender_kernel_scheduler(int fd_ks) {
             
             case INICIAR_PROCESO: {
                 t_iniciar_proceso* ip = iniciar_proceso_deserializar(paquete->buffer);
+                uint32_t pid = ip->pid;
+                char* path = ip->path;
+                iniciar_proceso_destroy(ip);
                 paquete_destroy(paquete);
 
-                char* path_completo = string_from_format("%s/%s", config_km.scripts_basepath, ip->path);
-                crear_proceso(ip->pid, path_completo);
+                char* path_completo = string_from_format("%s/%s", config_km.scripts_basepath, path);
+                crear_proceso(pid, path_completo);
                 free(path_completo);
-                iniciar_proceso_destroy(ip);
 
                 // buffer = buffer_create(0);
                 // if (resultado == 0) {
                 //     resp = paquete_create(MEMORIA_OK, buffer);
-                //     paquete_send(resp, fd_ks);
                 //     log_info(logger, "## PID: %u - Proceso Creado", ip->pid);
                 // } else {
                 //     resp = paquete_create(MEMORIA_ERROR, buffer);
-                //     paquete_send(resp, fd_ks);
                 //     log_error(logger, "## PID: %u - Proceso no ha podido crearse", ip->pid);
                 // }
+                //     paquete_send(resp, fd_ks);
                 paquete_destroy(resp);
                 break;
             }
@@ -89,35 +90,96 @@ void atender_kernel_scheduler(int fd_ks) {
             //     break;
             // }
 
-            // case CREAR_SEGMENTO: {
-            //     t_crear_segmento* cs = crear_segmento_deserializar(paquete->buffer);
-            //     paquete_destroy(paquete);
+            case CREAR_SEGMENTO: {
+                t_crear_segmento* cs = crear_segmento_deserializar(paquete->buffer);
+                uint32_t pid = cs->pid;
+                uint32_t id_segmento = cs->id_segmento;
+                uint32_t tamanio = cs->tamanio;
+                crear_segmento_destroy(cs);
+                paquete_destroy(paquete);
 
-            //     // TODO Check 3
-            //     crear_segmento_destroy(cs);
-            //     buffer = buffer_create(0);
-            //     resp = paquete_create(MEMORIA_OK, buffer);
-            //     paquete_send(resp, fd_ks);
-            //     paquete_destroy(resp);
+                buffer = buffer_create(0);
+                if (espacio_libre_total() < tamanio) {
+                    // No hay espacio total suficiente
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    paquete_send(resp, fd_ks);
+                    paquete_destroy(resp);
+                    break;
+                }
+
+                // Hay espacio total suficiente
+                t_list* segmentos = obtener_segmentos_ordenados();   // t_list o t_lista?? t_list porque no necesito el mutex
+                t_list* huecos = calcular_huecos(segmentos);        // t_list o t_lista??
+                list_destroy(segmentos);                             
+                t_hueco* hueco = seleccionar_hueco(huecos, tamanio); // Best o Worst Fit
+                list_destroy_and_destroy_elements(huecos, free);     
+
+                if (hueco == NULL) {
+                // Hay espacio pero no contiguo → compactar
+                    compactar();
+                    // Recalcular despues de compactar
+                    segmentos = obtener_segmentos_ordenados();
+                    huecos = calcular_huecos(segmentos);
+                    list_destroy(segmentos);                              // no destruir elementos
+                    hueco = seleccionar_hueco(huecos, tamanio);
+                    list_destroy_and_destroy_elements(huecos, free);      // destruir elementos
+                }
+ 
+                // Crear segmento con la base del hueco
+                crear_segmento_en(pid, id_segmento, tamanio, hueco->base);
+                free(hueco);
+                resp = paquete_create(MEMORIA_OK, buffer);
+                paquete_send(resp, fd_ks); 
+                paquete_destroy(resp);
+                break;
+            }
+
+            case ELIMINAR_SEGMENTO: {
+                t_eliminar_segmento* es = eliminar_segmento_deserializar(paquete->buffer);
+                uint32_t pid = es->pid;
+                uint32_t id_segmento = es->id_segmento;
+                eliminar_segmento_destroy(es);
+                paquete_destroy(paquete);
+
+                int resultado = eliminar_segmento(pid, id_segmento);
+
+                buffer = buffer_create(0);
+                if(resultado == 0){
+                    resp = paquete_create(MEMORIA_OK, buffer);
+                    log_info(logger, "## PID: %u - Segmento: %u eliminado", pid, id_segmento);
+                } else {
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    log_info(logger, "## PID: %u - Segmento: %u no ha podido eliminarse", pid, id_segmento);
+                }   
+                paquete_send(resp, fd_ks);
+                paquete_destroy(resp);
+                break;
+            }
+
+            // case SUSPENDER_PROCESO:{
+            //     break;
+            // }
+
+            // case DES-SUSPENDER_PROCESO:{
             //     break;
             // }
 
             case FINALIZAR_PROCESO: {
                 t_finalizar_proceso* fp = finalizar_proceso_deserializar(paquete->buffer);
+                uint32_t pid = fp->pid;
+                finalizar_proceso_destroy(fp);
                 paquete_destroy(paquete);
 
                 buffer = buffer_create(0);
-                finalizar_proceso(fp->pid);
+                finalizar_proceso(pid);
                 // if (resultado == 0) {
                 //     resp = paquete_create(MEMORIA_OK, buffer);
-                //     paquete_send(resp, fd_ks);
-                //     log_info(logger, "## PID: %u - Proceso Finalizado", fp->pid);
+                //     log_info(logger, "## PID: %u - Proceso Finalizado", pid);
                 // } else {
                 //     resp = paquete_create(MEMORIA_ERROR, buffer);
-                //     paquete_send(resp, fd_ks);
-                //     log_error(logger, "## PID: %u - Proceso no ha podido finalizarse", fp->pid);
+                //     log_error(logger, "## PID: %u - Proceso no ha podido finalizarse", pid);
                 // }
-                finalizar_proceso_destroy(fp);
+                //     paquete_send(resp, fd_ks);
                 paquete_destroy(resp);
                 break;
             }

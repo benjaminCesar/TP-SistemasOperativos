@@ -27,6 +27,17 @@ t_crear_segmento* crear_segmento_deserializar(t_buffer* buffer);
 t_buffer* crear_segmento_serializar(t_crear_segmento* t);
 void crear_segmento_destroy(t_crear_segmento* t);
 
+// ELIMINAR_SEGMENTO
+typedef struct {
+    uint32_t pid;
+    uint32_t id_segmento;
+} t_eliminar_segmento;
+
+t_eliminar_segmento* eliminar_segmento_create(uint32_t pid, uint32_t id_segmento);
+t_eliminar_segmento* eliminar_segmento_deserializar(t_buffer* buffer);
+t_buffer* eliminar_segmento_serializar(t_eliminar_segmento* t);
+void eliminar_segmento_destroy(t_eliminar_segmento* t);
+
 // FINALIZAR_PROCESO
 typedef struct {
     uint32_t pid;

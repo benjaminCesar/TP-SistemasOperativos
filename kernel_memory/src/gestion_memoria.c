@@ -38,6 +38,14 @@ void agregar_a_lista(t_lista* lista, void* elemento) {
     pthread_mutex_unlock(&lista->mutex);
 }
 
+void* sacar_de_lista(t_lista* lista, int posicion){
+    if(posicion != -1) return NULL;
+    pthread_mutex_lock(&lista->mutex);
+    void* elemento = list_remove(lista->lista, posicion);
+    pthread_mutex_unlock(&lista->mutex);
+    return elemento;
+}
+
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%STICKS%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 void registrar_stick(int fd, uint32_t tamanio) {
@@ -82,14 +90,10 @@ int buscar_posicion_stick_por_fd(int fd) {
 }
 
 void desconectar_stick(int fd) {
-    pthread_mutex_lock(&lista_sticks->mutex);
     int posicion = buscar_posicion_stick_por_fd(fd);
     t_memory_stick* stick = NULL;
-    if (posicion != -1) {
-        stick = list_remove(lista_sticks->lista, posicion);
-        tamanio_memoria_total -= stick->tamanio;
-    }
-    pthread_mutex_unlock(&lista_sticks->mutex);
+    stick = sacar_de_lista(lista_sticks, posicion);
+    tamanio_memoria_total -= stick->tamanio;
 
     // Notifico a todas las CPUs conectadas
     if (stick != NULL) {
@@ -119,7 +123,6 @@ int crear_proceso(uint32_t pid, char* path_instrucciones) {
     proceso->path_instrucciones = strdup(path_instrucciones);
     proceso->contexto_ejecucion = contexto_ejecucion_create(pid);
     
-    // mutex o no mutex?
     agregar_a_lista(lista_procesos, proceso);
     
     return 0; // TODO Check 3 - Retornar -1 o -2 según el tipo de error
@@ -139,19 +142,42 @@ int finalizar_proceso(uint32_t pid) {
     
     if (posicion != -1) {
         t_proceso* proceso = list_remove(lista_procesos->lista, posicion);
+        // TODO Check 3 - liberar segmentos de memoria antes de destruir
         free(proceso->path_instrucciones);
         contexto_ejecucion_destroy(proceso->contexto_ejecucion);
         free(proceso);
         pthread_mutex_unlock(&lista_procesos->mutex);
         return 0;
     }
-    
     pthread_mutex_unlock(&lista_procesos->mutex);
     return -1;
 }
 
+t_proceso* buscar_proceso_por_pid(uint32_t pid) {
+    pthread_mutex_lock(&lista_procesos->mutex);
+    t_proceso* encontrado = NULL;
+    for (int i = 0; i < list_size(lista_procesos->lista); i++) {
+        t_proceso* p = list_get(lista_procesos->lista, i);
+        if (p->contexto_ejecucion->pid == pid) {
+            encontrado = p;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&lista_procesos->mutex);
+    return encontrado;
+}
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%CPU%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+int buscar_posicion_cpu_por_fd(int fd) {
+    for (int i = 0; i < list_size(lista_cpus->lista); i++) {
+        t_cpu* cpu = list_get(lista_cpus->lista, i);
+        if (cpu->fd == fd) {
+            return i;
+        }
+    }
+    return -1;
+}
 
 char* obtener_instruccion(char* path, uint32_t pc) {
     FILE* archivo = fopen(path, "r");
@@ -173,20 +199,6 @@ char* obtener_instruccion(char* path, uint32_t pc) {
     free(linea);
     fclose(archivo);
     return NULL;
-}
-
-t_proceso* buscar_proceso_por_pid(uint32_t pid) {
-    pthread_mutex_lock(&lista_procesos->mutex);
-    t_proceso* encontrado = NULL;
-    for (int i = 0; i < list_size(lista_procesos->lista); i++) {
-        t_proceso* p = list_get(lista_procesos->lista, i);
-        if (p->contexto_ejecucion->pid == pid) {
-            encontrado = p;
-            break;
-        }
-    }
-    pthread_mutex_unlock(&lista_procesos->mutex);
-    return encontrado;
 }
 
 void notificar_todas_cpus(t_memory_stick* stick, t_codigo_operacion operacion) {

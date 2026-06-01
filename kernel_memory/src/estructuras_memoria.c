@@ -1,1 +1,167 @@
 #include <../include/estructuras_memoria.h>
+
+//espacio_libre_total() -> tamanio_memoria_total - suma de limites de todos los segmentos
+uint32_t espacio_libre_total() {
+    uint32_t ocupado = 0;
+    pthread_mutex_lock(&lista_procesos->mutex);
+    for (int i = 0; i < list_size(lista_procesos->lista); i++) {
+        t_proceso* proceso = list_get(lista_procesos->lista, i);
+        t_list* tabla = proceso->contexto_ejecucion->tabla_segmentos;
+        for (int j = 0; j < list_size(tabla); j++) {
+            t_segmento* seg = list_get(tabla, j);
+            ocupado += seg->limite;
+        }
+    }
+    pthread_mutex_unlock(&lista_procesos->mutex);
+    return tamanio_memoria_total - ocupado;
+}
+
+//obtener_segmentos_ordenados() → lista de t_segmento* de todos los procesos, ordenados por base
+t_list* obtener_segmentos_ordenados() {
+    t_list* segmentos = list_create();
+    
+    pthread_mutex_lock(&lista_procesos->mutex);
+    for (int i = 0; i < list_size(lista_procesos->lista); i++) {
+        t_proceso* proceso = list_get(lista_procesos->lista, i);
+        t_list* tabla = proceso->contexto_ejecucion->tabla_segmentos;
+        for (int j = 0; j < list_size(tabla); j++) {
+            list_add(segmentos, list_get(tabla, j));
+        }
+    }
+    pthread_mutex_unlock(&lista_procesos->mutex);
+
+    list_sort(segmentos, (void*) comparar_por_base);
+    
+    return segmentos;
+}
+
+bool comparar_por_base(t_segmento* a, t_segmento* b) {
+    return a->base < b->base;
+}
+
+//calcular_huecos(segmentos) → lista de t_hueco* con los espacios libres entre segmentos
+t_list* calcular_huecos(t_list* segmentos) {
+    t_list* huecos = list_create();
+    uint32_t cursor = 0;
+
+    for (int i = 0; i < list_size(segmentos); i++) {
+        t_segmento* seg = list_get(segmentos, i);
+        
+        if (seg->base > cursor) {
+            t_hueco* hueco = malloc(sizeof(t_hueco));
+            hueco->base    = cursor;
+            hueco->tamanio = seg->base - cursor;
+            list_add(huecos, hueco);
+        }
+        cursor = seg->base + seg->limite;
+    }
+
+    // Hueco final hasta el fin de la memoria
+    if (cursor < tamanio_memoria_total) {
+        t_hueco* hueco = malloc(sizeof(t_hueco));
+        hueco->base    = cursor;
+        hueco->tamanio = tamanio_memoria_total - cursor;
+        list_add(huecos, hueco);
+    }
+
+    return huecos;
+}
+
+//seleccionar_hueco(huecos, tam)  → Best Fit o Worst Fit según ALLOCATION_STRATEGY del config
+t_hueco* seleccionar_hueco(t_list* huecos, uint32_t tamanio) {
+    if (strcmp(config_km.allocation_strategy, "BEST") == 0) {
+        list_sort(huecos, (void*) comparar_por_tamanio_asc);
+        for (int i = 0; i < list_size(huecos); i++) {
+            t_hueco* hueco = list_get(huecos, i);
+            if (hueco->tamanio >= tamanio)
+                return hueco;
+        }
+    } else {
+        list_sort(huecos, (void*) comparar_por_tamanio_desc);
+        t_hueco* hueco = list_get(huecos, 0);
+        if (hueco != NULL && hueco->tamanio >= tamanio)
+            return hueco;
+    }
+
+    return NULL;
+}
+
+bool comparar_por_tamanio_asc(t_hueco* a, t_hueco* b) {
+    return a->tamanio < b->tamanio;
+}
+
+bool comparar_por_tamanio_desc(t_hueco* a, t_hueco* b) {
+    return a->tamanio > b->tamanio;
+}
+
+// ALTERNATIVA B
+// t_hueco* seleccionar_hueco(t_list* huecos, uint32_t tamanio) {
+//     t_hueco* elegido = NULL;
+
+//     for (int i = 0; i < list_size(huecos); i++) {
+//         t_hueco* hueco = list_get(huecos, i);
+
+//         if (hueco->tamanio < tamanio) continue; // no entra, saltear
+
+//         if (elegido == NULL) {
+//             elegido = hueco;
+//             continue;
+//         }
+
+//         if (strcmp(config_km.allocation_strategy, "BEST") == 0) {
+//             // Best Fit: quedarse con el más chico suficiente
+//             if (hueco->tamanio < elegido->tamanio)
+//                 elegido = hueco;
+//         } else {
+//             // Worst Fit: quedarse con el más grande
+//             if (hueco->tamanio > elegido->tamanio)
+//                 elegido = hueco;
+//         }
+//     }
+
+//     return elegido; // NULL si ningún hueco es suficiente
+// }
+
+//compactar -> en caso de haber espacio en memoria pero no ser este contiguo
+void compactar(void) {
+    // TODO Check 3
+}
+
+//crear_segmento_en(pid, id, tam, base) → crea t_segmento y lo agrega a la tabla del proceso
+void crear_segmento_en(uint32_t pid, uint32_t id_segmento, uint32_t tamanio, uint32_t base) {
+    t_proceso* proceso = buscar_proceso_por_pid(pid);
+    if (proceso == NULL) {
+        log_error(logger, "## PID: %u - No se encontró el proceso para crear segmento", pid);
+        return;
+    }
+
+    t_segmento* segmento = malloc(sizeof(t_segmento));
+    segmento->id     = id_segmento;
+    segmento->base   = base;
+    segmento->limite = tamanio;
+
+    list_add(proceso->contexto_ejecucion->tabla_segmentos, segmento);
+
+    log_info(logger, "## PID: %u - Segmento Creado %u - Tamaño: %u", pid, id_segmento, tamanio);
+}
+
+int eliminar_segmento(uint32_t pid, uint32_t id_segmento) {
+    t_proceso* proceso = buscar_proceso_por_pid(pid);
+    if (proceso == NULL) {
+        log_error(logger, "PID: %u - No se encontró el proceso", pid);
+        return -1;
+    }
+
+    t_list* tabla = proceso->contexto_ejecucion->tabla_segmentos;
+    for (int i = 0; i < list_size(tabla); i++) {
+        t_segmento* segmento = list_get(tabla, i);
+        if (segmento->id == id_segmento) {
+            list_remove(tabla, i);
+            free(segmento);
+            return 0;
+        }
+    }
+
+    log_error(logger, "PID: %u - No se encontró el segmento %u", pid, id_segmento);
+    return -1;
+}

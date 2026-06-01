@@ -27,7 +27,13 @@ void atender_cpu(int fd_cpu) {
 	// Ciclo escucha
 	while(1) {
 		t_paquete* paquete = paquete_recv(fd_cpu);
-		if(paquete == NULL) break;
+        if (paquete == NULL) {
+            // CPU desconectada — sacarla de lista_cpus
+            int posicion = buscar_posicion_cpu_por_fd(fd_cpu);
+            t_cpu* cpu = sacar_de_lista(lista_cpus, posicion);
+            free(cpu);
+            break;
+        }
         
         uint32_t pid, PC = 0;
         t_proceso* proceso = NULL;

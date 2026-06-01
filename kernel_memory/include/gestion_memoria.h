@@ -13,6 +13,8 @@ int tamanio_lista(t_lista* lista);
 
 void agregar_a_lista(t_lista* lista, void* elemento);
 
+void* sacar_de_lista(t_lista* lista, int posicion);
+
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%STICKS%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -29,13 +31,14 @@ int crear_proceso(uint32_t pid, char* path_instrucciones);
 
 int finalizar_proceso(uint32_t pid);
 
+t_proceso* buscar_proceso_por_pid(uint32_t pid);
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%CPU%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
+int buscar_posicion_cpu_por_fd(int fd);
+
 //char* obtener_instruccion(int pid, int pc);
 char* obtener_instruccion(char* path, uint32_t pc);
-
-t_proceso* buscar_proceso_por_pid(uint32_t pid);
 
 void notificar_todas_cpus(t_memory_stick* stick, t_codigo_operacion operacion);
 

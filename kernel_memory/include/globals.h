@@ -61,6 +61,11 @@ typedef struct {
     t_contexto_ejecucion* contexto_ejecucion;
 } t_proceso;
 
+typedef struct {
+    uint32_t base;
+    uint32_t tamanio;
+} t_hueco;
+
 /* Estructura para lista segura */
  typedef struct 
 {
@@ -79,8 +84,8 @@ extern t_log* logger;
 extern t_config* config;
 
 extern t_lista* lista_cpus;
-extern t_lista* lista_sticks;
 extern t_lista* lista_procesos;
+extern t_lista* lista_sticks;
 
 extern int swap_block_size;
 extern int swap_tam_total;

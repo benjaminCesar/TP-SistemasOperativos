@@ -1,0 +1,26 @@
+#ifndef ESTRUCTURAS_MEMORIA_H
+#define ESTRUCTURAS_MEMORIA_H
+
+#include "gestion_memoria.h" 
+
+uint32_t espacio_libre_total(); //tamanio_memoria_total - suma de limites de todos los segmentos
+
+t_list* obtener_segmentos_ordenados(); // → lista de t_segmento* de todos los procesos, ordenados por base
+
+bool comparar_por_base(t_segmento* a, t_segmento* b);
+
+t_list* calcular_huecos(t_list* segmentos); // → lista de t_hueco* con los espacios libres entre segmentos
+
+t_hueco* seleccionar_hueco(t_list* huecos, uint32_t tamanio); // → Best Fit o Worst Fit según ALLOCATION_STRATEGY del config
+
+bool comparar_por_tamanio_asc(t_hueco* a, t_hueco* b);
+
+bool comparar_por_tamanio_desc(t_hueco* a, t_hueco* b);
+
+void compactar(void); // -> en caso de haber espacio en memoria pero no ser este contiguo // TODO
+
+void crear_segmento_en(uint32_t pid, uint32_t id_segmento, uint32_t tamanio, uint32_t base); // → crea t_segmento y lo agrega a la tabla del proceso
+
+int eliminar_segmento(uint32_t pid, uint32_t id_segmento); // → elimina t_segmento y lo saca de la tabla del proceso
+
+#endif

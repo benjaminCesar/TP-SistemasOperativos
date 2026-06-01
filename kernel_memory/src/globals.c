@@ -10,8 +10,8 @@ int fd_swap             = -1;
 int fd_escucha          = -1;
 
 t_lista* lista_cpus = NULL;
-t_lista* lista_sticks = NULL;
 t_lista* lista_procesos = NULL;
+t_lista* lista_sticks = NULL;
 
 int swap_block_size = 0;
 int swap_tam_total = 0;

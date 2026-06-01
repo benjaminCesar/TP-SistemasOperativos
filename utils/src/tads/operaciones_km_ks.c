@@ -68,6 +68,36 @@ void crear_segmento_destroy(t_crear_segmento* t) {
 }
  
 // ─────────────────────────────────────────────
+// ELIMINAR_SEGMENTO
+// ─────────────────────────────────────────────
+
+t_eliminar_segmento* eliminar_segmento_create(uint32_t pid, uint32_t id_segmento) {
+    t_eliminar_segmento* t = malloc(sizeof(t_eliminar_segmento));
+    t->pid         = pid;
+    t->id_segmento = id_segmento;
+    return t;
+}
+ 
+t_eliminar_segmento* eliminar_segmento_deserializar(t_buffer* buffer) {
+    t_eliminar_segmento* t = malloc(sizeof(t_eliminar_segmento));
+    t->pid         = buffer_read_uint32(buffer);
+    t->id_segmento = buffer_read_uint32(buffer);
+    return t;
+}
+ 
+t_buffer* eliminar_segmento_serializar(t_eliminar_segmento* t) {
+    uint32_t size = sizeof(uint32_t) * 2;
+    t_buffer* buffer = buffer_create(size);
+    buffer_add_uint32(buffer, t->pid);
+    buffer_add_uint32(buffer, t->id_segmento);
+    return buffer;
+}
+ 
+void eliminar_segmento_destroy(t_eliminar_segmento* t) {
+    free(t);
+}
+
+// ─────────────────────────────────────────────
 // FINALIZAR_PROCESO
 // ─────────────────────────────────────────────
  

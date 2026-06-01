@@ -23,8 +23,8 @@ int main(int argc, char* argv[]) {
     }
 
     lista_cpus    = inicializarListaYSemaforo();
-    lista_sticks  = inicializarListaYSemaforo();
     lista_procesos = inicializarListaYSemaforo();
+    lista_sticks  = inicializarListaYSemaforo();
 
     log_debug(logger, "Aguardando inicio de servidor");
     do {
@@ -115,4 +115,7 @@ void finalizar_modulo() {
     
     log_destroy(logger);
     config_destroy(config);
+    destruirListaYSemaforo(lista_cpus);
+    destruirListaYSemaforo(lista_procesos);
+    destruirListaYSemaforo(lista_sticks);
 }
