@@ -128,23 +128,46 @@ void finalizar_proceso_destroy(t_finalizar_proceso* t) {
 // LEER_MEMORIA / ESCRIBIR_MEMORIA (t_operacion_memoria)
 // ─────────────────────────────────────────────
  
-t_operacion_memoria* operacion_memoria_create(uint32_t pid, uint32_t dir_logica, uint32_t tamanio) {
+// Lectura
+t_operacion_memoria* operacion_memoria_lectura_create(uint32_t pid, uint32_t dir_logica, uint32_t tamanio) {
     t_operacion_memoria* t = malloc(sizeof(t_operacion_memoria));
     t->pid        = pid;
     t->dir_logica = dir_logica;
     t->tamanio    = tamanio;
+    t->datos      = NULL;
     return t;
 }
- 
-t_operacion_memoria* operacion_memoria_deserializar(t_buffer* buffer) {
+
+t_operacion_memoria* operacion_memoria_escritura_create(uint32_t pid, uint32_t dir_logica, uint32_t tamanio, void* datos) {
+    t_operacion_memoria* t = malloc(sizeof(t_operacion_memoria));
+    t->pid        = pid;
+    t->dir_logica = dir_logica;
+    t->tamanio    = tamanio;
+    t->datos      = malloc(tamanio);
+    memcpy(t->datos, datos, tamanio);
+    return t;
+}
+
+t_operacion_memoria* operacion_memoria_lectura_deserializar(t_buffer* buffer) {
     t_operacion_memoria* t = malloc(sizeof(t_operacion_memoria));
     t->pid        = buffer_read_uint32(buffer);
     t->dir_logica = buffer_read_uint32(buffer);
     t->tamanio    = buffer_read_uint32(buffer);
+    t->datos      = NULL;
+    return t;
+}
+
+t_operacion_memoria* operacion_memoria_escritura_deserializar(t_buffer* buffer) {
+    t_operacion_memoria* t = malloc(sizeof(t_operacion_memoria));
+    t->pid        = buffer_read_uint32(buffer);
+    t->dir_logica = buffer_read_uint32(buffer);
+    t->tamanio    = buffer_read_uint32(buffer);
+    t->datos      = malloc(t->tamanio);
+    buffer_read(buffer, t->datos, t->tamanio);
     return t;
 }
  
-t_buffer* operacion_memoria_serializar(t_operacion_memoria* t) {
+t_buffer* operacion_memoria_lectura_serializar(t_operacion_memoria* t) {
     uint32_t size = sizeof(uint32_t) * 3;
     t_buffer* buffer = buffer_create(size);
     buffer_add_uint32(buffer, t->pid);
@@ -152,8 +175,19 @@ t_buffer* operacion_memoria_serializar(t_operacion_memoria* t) {
     buffer_add_uint32(buffer, t->tamanio);
     return buffer;
 }
+
+t_buffer* operacion_memoria_escritura_serializar(t_operacion_memoria* t) {
+    uint32_t size = sizeof(uint32_t) * 3 + t->tamanio;
+    t_buffer* buffer = buffer_create(size);
+    buffer_add_uint32(buffer, t->pid);
+    buffer_add_uint32(buffer, t->dir_logica);
+    buffer_add_uint32(buffer, t->tamanio);
+    buffer_add(buffer, t->datos, t->tamanio);
+    return buffer;
+}
  
 void operacion_memoria_destroy(t_operacion_memoria* t) {
+    if (t->datos != NULL) free(t->datos);
     free(t);
 }
  

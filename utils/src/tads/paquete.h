@@ -62,9 +62,12 @@ typedef enum {
   MEMORIA_OK,
   MEMORIA_ERROR,
   COMPACTAR,
+  SEGMENTATION_FAULT,
 
   //MS-KM
   REGISTRAR_STICK,
+  LEER_STICK,
+  ESCRIBIR_STICK,
 
   // ... otros códigos que vayamos agregando
 } t_codigo_operacion;

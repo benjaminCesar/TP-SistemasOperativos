@@ -24,6 +24,14 @@ int buscar_posicion_stick_por_fd(int fd);
 
 void desconectar_stick(int fd);
 
+void* leer_de_stick(uint32_t dir_fisica, uint32_t tamanio);
+
+t_memory_stick* obtener_stick_por_direccion(uint32_t dir_fisica);
+
+int escribir_en_stick(uint32_t dir_fisica, uint32_t tamanio, void* datos);
+
+uint32_t obtener_offset_stick(t_memory_stick* stick);
+
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%PROCESO%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 

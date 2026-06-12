@@ -39,26 +39,82 @@ void atender_kernel_scheduler(int fd_ks) {
             }
 
             case LEER_MEMORIA: {
-                t_operacion_memoria* op = operacion_memoria_deserializar(paquete->buffer);
+                t_operacion_memoria* op = operacion_memoria_lectura_deserializar(paquete->buffer);
                 paquete_destroy(paquete);
 
-                log_info(logger, "## PID: %u - Lectura - Dir. Física: %u - Tamaño: %u", op->pid, op->dir_logica, op->tamanio);
+                uint32_t pid = op->pid;
+                uint32_t dir_logica = op->dir_logica;
+                uint32_t tamanio = op->tamanio;
+                uint32_t dir_fisica;
                 operacion_memoria_destroy(op);
-                // TODO Check 3
-                buffer = buffer_create(0);
+
+                int resultado = mmu_traducir(pid, dir_logica, tamanio, &dir_fisica);
+
+                if (resultado == -2) {
+                    buffer = buffer_create(0);
+                    resp = paquete_create(SEGMENTATION_FAULT, buffer);
+                    paquete_send(resp, fd_ks);
+                    paquete_destroy(resp);
+                    break;
+                } else if (resultado == -1) {
+                    buffer = buffer_create(0);
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    paquete_send(resp, fd_ks);
+                    paquete_destroy(resp);
+                    break;
+                }
+
+                log_info(logger, "## PID: %u - Lectura - Dir. Física: %u - Tamaño: %u", pid, dir_fisica, tamanio);
+
+                // Leer del stick
+                void* datos = leer_de_stick(dir_fisica, tamanio);
+
+                // Responder al Scheduler con los datos
+                buffer = buffer_create(tamanio);
+                buffer_add(buffer, datos, tamanio);
                 resp = paquete_create(MEMORIA_OK, buffer);
                 paquete_send(resp, fd_ks);
                 paquete_destroy(resp);
+                free(datos);
                 break;
             }
 
             case ESCRIBIR_MEMORIA: {
-                t_operacion_memoria* op = operacion_memoria_deserializar(paquete->buffer);
+                t_operacion_memoria* op = operacion_memoria_escritura_deserializar(paquete->buffer);
                 paquete_destroy(paquete);
 
-                log_info(logger, "## PID: %u - Escritura - Dir. Física: %u - Tamaño: %u", op->pid, op->dir_logica, op->tamanio);
+                uint32_t pid = op->pid;
+                uint32_t dir_logica = op->dir_logica;
+                uint32_t tamanio = op->tamanio;
+                void* datos = malloc(tamanio);
+                memcpy(datos, op->datos, tamanio);
+                uint32_t dir_fisica;
                 operacion_memoria_destroy(op);
-                // TODO Check 3
+
+                int resultado = mmu_traducir(pid, dir_logica, tamanio, &dir_fisica);
+
+                if (resultado == -2) {
+                    free(datos);
+                    buffer = buffer_create(0);
+                    resp = paquete_create(SEGMENTATION_FAULT, buffer);
+                    paquete_send(resp, fd_ks);
+                    paquete_destroy(resp);
+                    break;
+                } else if (resultado == -1) {
+                    free(datos);
+                    buffer = buffer_create(0);
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    paquete_send(resp, fd_ks);
+                    paquete_destroy(resp);
+                    break;
+                } 
+
+                log_info(logger, "## PID: %u - Escritura - Dir. Física: %u - Tamaño: %u", pid, dir_fisica, tamanio);
+                
+                escribir_en_stick(dir_fisica, tamanio, datos);
+                free(datos);
+
+                // Responder al scheduler que se escribieron los datos
                 buffer = buffer_create(0);
                 resp = paquete_create(MEMORIA_OK, buffer);
                 paquete_send(resp, fd_ks);

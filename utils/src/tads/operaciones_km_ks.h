@@ -53,11 +53,15 @@ typedef struct {
     uint32_t pid;
     uint32_t dir_logica;
     uint32_t tamanio;
+    void*    datos;      // NULL para lectura, contenido para escritura
 } t_operacion_memoria;
 
-t_operacion_memoria* operacion_memoria_create(uint32_t pid, uint32_t dir_logica, uint32_t tamanio);
-t_operacion_memoria* operacion_memoria_deserializar(t_buffer* buffer);
-t_buffer* operacion_memoria_serializar(t_operacion_memoria* t);
+t_operacion_memoria* operacion_memoria_lectura_create(uint32_t pid, uint32_t dir_logica, uint32_t tamanio);
+t_operacion_memoria* operacion_memoria_escritura_create(uint32_t pid, uint32_t dir_logica, uint32_t tamanio, void* datos);
+t_operacion_memoria* operacion_memoria_lectura_deserializar(t_buffer* buffer);
+t_operacion_memoria* operacion_memoria_escritura_deserializar(t_buffer* buffer);
+t_buffer* operacion_memoria_lectura_serializar(t_operacion_memoria* t);
+t_buffer* operacion_memoria_escritura_serializar(t_operacion_memoria* t);
 void operacion_memoria_destroy(t_operacion_memoria* t);
 
 typedef struct {

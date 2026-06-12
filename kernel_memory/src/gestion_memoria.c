@@ -114,6 +114,69 @@ void desconectar_stick(int fd) {
     log_info(logger, "## Memory Stick desconectada - FD: %d. Memoria corrupta.", fd);
 }
 
+void* leer_de_stick(uint32_t dir_fisica, uint32_t tamanio) {
+    t_memory_stick* stick = obtener_stick_por_direccion(dir_fisica);
+    uint32_t dir_local = dir_fisica - obtener_offset_stick(stick);
+
+    // Armar pedido con TAD
+    t_leer_stick* ls = leer_stick_create(dir_local, tamanio);
+    t_paquete* pedido = paquete_create(LEER_STICK, leer_stick_serializar(ls));
+    paquete_send(pedido, stick->fd);
+    paquete_destroy(pedido);
+    leer_stick_destroy(ls);
+
+    // Recibir respuesta
+    t_paquete* respuesta = paquete_recv(stick->fd);
+    if (respuesta->codigo_operacion != MEMORIA_OK) {
+        paquete_destroy(respuesta);
+        return NULL;
+    }
+    void* datos = malloc(tamanio);
+    buffer_read(respuesta->buffer, datos, tamanio);
+    paquete_destroy(respuesta);
+
+    return datos;
+}
+
+t_memory_stick* obtener_stick_por_direccion(uint32_t dir_fisica) {
+    uint32_t offset = 0;
+    for (int i = 0; i < list_size(lista_sticks->lista); i++) {
+        t_memory_stick* stick = list_get(lista_sticks->lista, i);
+        if (dir_fisica < offset + stick->tamanio)
+            return stick;
+        offset += stick->tamanio;
+    }
+    return NULL;
+}
+
+int escribir_en_stick(uint32_t dir_fisica, uint32_t tamanio, void* datos) {
+    t_memory_stick* stick = obtener_stick_por_direccion(dir_fisica);
+    uint32_t dir_local = dir_fisica - obtener_offset_stick(stick);
+
+    // Armar pedido con TAD
+    t_escribir_stick* es = escribir_stick_create(dir_local, tamanio, datos);
+    t_paquete* pedido = paquete_create(ESCRIBIR_STICK, escribir_stick_serializar(es));
+    paquete_send(pedido, stick->fd);
+    paquete_destroy(pedido);
+    escribir_stick_destroy(es);
+
+    // Recibir respuesta
+    t_paquete* respuesta = paquete_recv(stick->fd);
+    int resultado = (respuesta->codigo_operacion == MEMORIA_OK) ? 0 : -1;
+    paquete_destroy(respuesta);
+
+    return resultado;
+}
+
+uint32_t obtener_offset_stick(t_memory_stick* stick) {
+    uint32_t offset = 0;
+    for (int i = 0; i < list_size(lista_sticks->lista); i++) {
+        t_memory_stick* s = list_get(lista_sticks->lista, i);
+        if (s->id == stick->id) break;
+        offset += s->tamanio;
+    }
+    return offset;
+}
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%KERNEL%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 

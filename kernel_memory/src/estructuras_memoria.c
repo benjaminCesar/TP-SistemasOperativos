@@ -165,3 +165,31 @@ int eliminar_segmento(uint32_t pid, uint32_t id_segmento) {
     log_error(logger, "PID: %u - No se encontró el segmento %u", pid, id_segmento);
     return -1;
 }
+
+int mmu_traducir(uint32_t pid, uint32_t dir_logica, uint32_t tamanio, uint32_t* dir_fisica) {
+    uint32_t num_segmento   = dir_logica / config_km.segment_max_size;
+    uint32_t desplazamiento = dir_logica % config_km.segment_max_size;
+
+    t_proceso* proceso = buscar_proceso_por_pid(pid);
+    if (proceso == NULL) {
+        log_error(logger, "PID: %u - Proceso no encontrado", pid);
+        return -1;
+    }
+
+    t_list* tabla = proceso->contexto_ejecucion->tabla_segmentos;
+    for (int i = 0; i < list_size(tabla); i++) {
+        t_segmento* seg = list_get(tabla, i);
+        if (seg->id == num_segmento) {
+            // Verificar que el acceso no excede el límite del segmento
+            if (desplazamiento + tamanio > seg->limite) {
+                log_error(logger, "PID: %u - Segmentation Fault", pid);
+                return -2; // SEG_FAULT
+            }
+            *dir_fisica = seg->base + desplazamiento;
+            return 0;
+        }
+    }
+
+    log_error(logger, "PID: %u - Segmento %u no encontrado", pid, num_segmento);
+    return -1;
+}
