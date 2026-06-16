@@ -68,6 +68,10 @@ void atender_cpu(int fd_cpu) {
                 // }
 
                 log_info(logger, "## PID: %u - Obtener instrucción: %u - Instrucción: %s", pid, PC, instruccion);
+
+                // Delay antes de responder 
+                usleep(config_km.instrucion_delay * 1000);
+                
                 t_instruccion_a_interpretar* respuesta_instruccion = instruccion_a_interpretar_create(instruccion);
                 buffer = instruccion_a_interpretar_serializar(respuesta_instruccion); 
                 t_paquete* paquete_respuesta_instruccion = paquete_create(INSTRUCCION_A_INTERPRETAR, buffer);

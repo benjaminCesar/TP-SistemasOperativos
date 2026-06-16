@@ -123,8 +123,56 @@ bool comparar_por_tamanio_desc(t_hueco* a, t_hueco* b) {
 // }
 
 //compactar -> en caso de haber espacio en memoria pero no ser este contiguo
-void compactar(void) {
-    // TODO Check 3
+void compactar() {
+    // Notificamos al Scheduler que necesitamos compactar
+    log_info(logger, "## Inicio de compactación");
+    t_buffer* buffer = buffer_create(0);
+    t_paquete* paquete = paquete_create(COMPACTAR, buffer);
+    paquete_send(paquete, fd_kernel_scheduler);
+    paquete_destroy(paquete);
+
+    // Esperamos confirmación del Scheduler
+    t_paquete* respuesta = paquete_recv(fd_kernel_scheduler);
+    if (respuesta->codigo_operacion != INICIAR_COMPACTACION) {
+        log_error(logger, "Error en protocolo de compactación");
+        paquete_destroy(respuesta);
+        return;
+    }
+    paquete_destroy(respuesta);
+
+    // Compactamos — movemos todos los segmentos al principio
+    pthread_mutex_lock(&lista_procesos->mutex);
+    uint32_t cursor = 0;
+    for (int i = 0; i < list_size(lista_procesos->lista); i++) {
+        t_proceso* proceso = list_get(lista_procesos->lista, i);
+        t_list* tabla = proceso->contexto_ejecucion->tabla_segmentos;
+        for (int j = 0; j < list_size(tabla); j++) {
+            t_segmento* seg = list_get(tabla, j);
+            // Mover el segmento en los sticks
+            if (seg->base != cursor) {
+                mover_segmento(seg->base, cursor, seg->limite);
+                seg->base = cursor;
+            }
+            cursor += seg->limite;
+        }
+    }
+    pthread_mutex_unlock(&lista_procesos->mutex);
+
+    // Aplicamos delay
+    usleep(config_km.compaction_delay * 1000);
+
+    // Notificamos al Scheduler que terminó
+    buffer = buffer_create(0);
+    paquete = paquete_create(COMPACTACION_HECHA, buffer);
+    paquete_send(paquete, fd_kernel_scheduler);
+    paquete_destroy(paquete);
+    log_info(logger, "## Fin de compactación");
+}
+
+void mover_segmento(uint32_t base_origen, uint32_t base_destino, uint32_t tamanio) {
+    void* datos = leer_de_stick(base_origen, tamanio);
+    escribir_en_stick(base_destino, tamanio, datos);
+    free(datos);
 }
 
 //crear_segmento_en(pid, id, tam, base) → crea t_segmento y lo agrega a la tabla del proceso

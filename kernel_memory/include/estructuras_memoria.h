@@ -17,7 +17,9 @@ bool comparar_por_tamanio_asc(t_hueco* a, t_hueco* b);
 
 bool comparar_por_tamanio_desc(t_hueco* a, t_hueco* b);
 
-void compactar(void); // -> en caso de haber espacio en memoria pero no ser este contiguo // TODO
+void compactar(); // -> en caso de haber espacio en memoria pero no ser este contiguo // TODO
+
+void mover_segmento(uint32_t base_origen, uint32_t base_destino, uint32_t tamanio);
 
 void crear_segmento_en(uint32_t pid, uint32_t id_segmento, uint32_t tamanio, uint32_t base); // → crea t_segmento y lo agrega a la tabla del proceso
 
