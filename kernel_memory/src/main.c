@@ -84,7 +84,14 @@ void* atender_cliente(void* fd_conexion_ptr) {
             break;
         
         case SWAP:
-            atender_swap(fd_conexion);
+            /*
+            * Si el registro fue exitoso, la conexión queda almacenada
+            * en fd_swap y no debe cerrarse al finalizar este hilo.
+            */
+            if (atender_swap(fd_conexion)) {
+                return NULL;
+            }
+
             break;
         
         case CPU:

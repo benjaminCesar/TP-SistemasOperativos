@@ -55,6 +55,12 @@ typedef enum {
   MEMORIA_OK,
   MEMORIA_ERROR,
 
+  // SWAP - Kernel Memory
+  REGISTRAR_SWAP,
+  LEER_BLOQUE_SWAP,
+  ESCRIBIR_BLOQUE_SWAP,
+  RESPUESTA_SWAP,
+
   // ... otros códigos que vayamos agregando
 } t_codigo_operacion;
 

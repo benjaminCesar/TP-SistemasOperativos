@@ -28,6 +28,7 @@
 // Comunicacion con MS
 
 // Comunicacion con SWAP
+#include <tads/operaciones_km_swap.h> //Agrego este include en el globals del KM para la com. con SWAP
 
 extern int variable_global;
 
