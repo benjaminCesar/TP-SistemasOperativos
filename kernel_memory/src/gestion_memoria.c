@@ -39,7 +39,7 @@ void agregar_a_lista(t_lista* lista, void* elemento) {
 }
 
 void* sacar_de_lista(t_lista* lista, int posicion){
-    if(posicion != -1) return NULL;
+    if(posicion == -1) return NULL;
     pthread_mutex_lock(&lista->mutex);
     void* elemento = list_remove(lista->lista, posicion);
     pthread_mutex_unlock(&lista->mutex);
@@ -92,6 +92,8 @@ int buscar_posicion_stick_por_fd(int fd) {
 void desconectar_stick(int fd) {
     int posicion = buscar_posicion_stick_por_fd(fd);
     t_memory_stick* stick = NULL;
+
+    // Saco de la lista y disminuyo tamaño de memoria total
     stick = sacar_de_lista(lista_sticks, posicion);
     tamanio_memoria_total -= stick->tamanio;
 
@@ -111,6 +113,12 @@ void desconectar_stick(int fd) {
         paquete_destroy(paquete);
     }
 
+    // Finalizo todos los procesos
+    pthread_mutex_lock(&lista_procesos->mutex);
+    list_destroy_and_destroy_elements(lista_procesos->lista, (void*) destruir_proceso);
+    lista_procesos->lista = list_create();
+    pthread_mutex_unlock(&lista_procesos->mutex);
+
     log_info(logger, "## Memory Stick desconectada - FD: %d. Memoria corrupta.", fd);
 }
 
@@ -118,14 +126,14 @@ void* leer_de_stick(uint32_t dir_fisica, uint32_t tamanio) {
     t_memory_stick* stick = obtener_stick_por_direccion(dir_fisica);
     uint32_t dir_local = dir_fisica - obtener_offset_stick(stick);
 
-    // Armar pedido con TAD
+    // Armo pedido con TAD
     t_leer_stick* ls = leer_stick_create(dir_local, tamanio);
     t_paquete* pedido = paquete_create(LEER_STICK, leer_stick_serializar(ls));
     paquete_send(pedido, stick->fd);
     paquete_destroy(pedido);
     leer_stick_destroy(ls);
 
-    // Recibir respuesta
+    // Recibo respuesta
     t_paquete* respuesta = paquete_recv(stick->fd);
     if (respuesta->codigo_operacion != MEMORIA_OK) {
         paquete_destroy(respuesta);
@@ -153,14 +161,14 @@ int escribir_en_stick(uint32_t dir_fisica, uint32_t tamanio, void* datos) {
     t_memory_stick* stick = obtener_stick_por_direccion(dir_fisica);
     uint32_t dir_local = dir_fisica - obtener_offset_stick(stick);
 
-    // Armar pedido con TAD
+    // Armo pedido con TAD
     t_escribir_stick* es = escribir_stick_create(dir_local, tamanio, datos);
     t_paquete* pedido = paquete_create(ESCRIBIR_STICK, escribir_stick_serializar(es));
     paquete_send(pedido, stick->fd);
     paquete_destroy(pedido);
     escribir_stick_destroy(es);
 
-    // Recibir respuesta
+    // Recibo respuesta
     t_paquete* respuesta = paquete_recv(stick->fd);
     int resultado = (respuesta->codigo_operacion == MEMORIA_OK) ? 0 : -1;
     paquete_destroy(respuesta);
@@ -205,15 +213,19 @@ int finalizar_proceso(uint32_t pid) {
     
     if (posicion != -1) {
         t_proceso* proceso = list_remove(lista_procesos->lista, posicion);
-        // TODO Check 3 - liberar segmentos de memoria antes de destruir
-        free(proceso->path_instrucciones);
-        contexto_ejecucion_destroy(proceso->contexto_ejecucion);
-        free(proceso);
         pthread_mutex_unlock(&lista_procesos->mutex);
+        destruir_proceso(proceso);
         return 0;
     }
     pthread_mutex_unlock(&lista_procesos->mutex);
     return -1;
+}
+
+void destruir_proceso(t_proceso* proceso) {
+    free(proceso->path_instrucciones);
+    list_destroy_and_destroy_elements(proceso->contexto_ejecucion->tabla_segmentos, free);
+    contexto_ejecucion_destroy(proceso->contexto_ejecucion);
+    free(proceso);
 }
 
 t_proceso* buscar_proceso_por_pid(uint32_t pid) {

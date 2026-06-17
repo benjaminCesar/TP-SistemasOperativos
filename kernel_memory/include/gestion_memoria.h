@@ -39,6 +39,8 @@ int crear_proceso(uint32_t pid, char* path_instrucciones);
 
 int finalizar_proceso(uint32_t pid);
 
+void destruir_proceso(t_proceso* proceso);
+
 t_proceso* buscar_proceso_por_pid(uint32_t pid);
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%CPU%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
