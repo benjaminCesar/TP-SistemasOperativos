@@ -53,6 +53,7 @@ typedef struct {
     int fd;
     uint32_t tamanio;
     int id;
+    pthread_mutex_t mutex_fd;
 } t_memory_stick;
 
 typedef struct {

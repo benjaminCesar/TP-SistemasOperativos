@@ -20,18 +20,17 @@ void* sacar_de_lista(t_lista* lista, int posicion);
 
 void registrar_stick(int fd, uint32_t tamanio);
 
-int buscar_posicion_stick_por_fd(int fd);
+//int buscar_posicion_stick_por_fd(int fd);
 
 void desconectar_stick(int fd);
 
-void* leer_de_stick(uint32_t dir_fisica, uint32_t tamanio);
-
 t_memory_stick* obtener_stick_por_direccion(uint32_t dir_fisica);
-
-int escribir_en_stick(uint32_t dir_fisica, uint32_t tamanio, void* datos);
 
 uint32_t obtener_offset_stick(t_memory_stick* stick);
 
+void* leer_de_stick(uint32_t dir_fisica, uint32_t tamanio);
+
+int escribir_en_stick(uint32_t dir_fisica, uint32_t tamanio, void* datos);
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%PROCESO%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 

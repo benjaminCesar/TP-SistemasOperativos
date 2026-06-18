@@ -52,6 +52,7 @@ void registrar_stick(int fd, uint32_t tamanio) {
     t_memory_stick* stick = malloc(sizeof(t_memory_stick));
     stick->fd = fd;
     stick->tamanio = tamanio;
+    pthread_mutex_init(&stick->mutex_fd, NULL);
 
     // Agrego a la lista y aumento tamaño de memoria
     pthread_mutex_lock(&lista_sticks->mutex);
@@ -79,29 +80,43 @@ void registrar_stick(int fd, uint32_t tamanio) {
     log_info(logger, "Notificado al Kernel Scheduler: Memoria ampliada.");
 }
 
-int buscar_posicion_stick_por_fd(int fd) {
+// int buscar_posicion_stick_por_fd(int fd) {
+//     for (int i = 0; i < list_size(lista_sticks->lista); i++) {
+//         t_memory_stick* stick = list_get(lista_sticks->lista, i);
+//         if (stick->fd == fd) {
+//             return i;
+//         }
+//     }
+//     return -1;
+// }
+
+// Busco y remuevo en un solo paso atómico (sin hueco entre buscar y sacar).
+// Devuelvo NULL si el fd ya no corresponde a ningún stick registrado.
+static t_memory_stick* sacar_stick_por_fd(int fd) {
+    pthread_mutex_lock(&lista_sticks->mutex);
+    t_memory_stick* encontrado = NULL;
     for (int i = 0; i < list_size(lista_sticks->lista); i++) {
         t_memory_stick* stick = list_get(lista_sticks->lista, i);
         if (stick->fd == fd) {
-            return i;
+            encontrado = list_remove(lista_sticks->lista, i);
+            tamanio_memoria_total -= encontrado->tamanio;
+            break;
         }
     }
-    return -1;
+    pthread_mutex_unlock(&lista_sticks->mutex);
+    return encontrado;
 }
 
 void desconectar_stick(int fd) {
-    int posicion = buscar_posicion_stick_por_fd(fd);
-    t_memory_stick* stick = NULL;
+    // Busco posicion stick por su fd y lo saco de la lista
+    t_memory_stick* stick = sacar_stick_por_fd(fd);
 
-    // Saco de la lista y disminuyo tamaño de memoria total
-    stick = sacar_de_lista(lista_sticks, posicion);
-    tamanio_memoria_total -= stick->tamanio;
-
-    // Notifico a todas las CPUs conectadas
-    if (stick != NULL) {
-        notificar_todas_cpus(stick, MEMORY_STICK_BAJA);
-        free(stick);
+    if (stick == NULL) {
+        log_error(logger, "Stick desconectado previamente.");
     }
+
+    // Notifico a todas las CPUs conectadaS
+    notificar_todas_cpus(stick, MEMORY_STICK_BAJA);
 
     // Notifico al Kernel Scheduler
     if (fd_kernel_scheduler != -1) {
@@ -122,30 +137,6 @@ void desconectar_stick(int fd) {
     log_info(logger, "## Memory Stick desconectada - FD: %d. Memoria corrupta.", fd);
 }
 
-void* leer_de_stick(uint32_t dir_fisica, uint32_t tamanio) {
-    t_memory_stick* stick = obtener_stick_por_direccion(dir_fisica);
-    uint32_t dir_local = dir_fisica - obtener_offset_stick(stick);
-
-    // Armo pedido con TAD
-    t_leer_stick* ls = leer_stick_create(dir_local, tamanio);
-    t_paquete* pedido = paquete_create(LEER_STICK, leer_stick_serializar(ls));
-    paquete_send(pedido, stick->fd);
-    paquete_destroy(pedido);
-    leer_stick_destroy(ls);
-
-    // Recibo respuesta
-    t_paquete* respuesta = paquete_recv(stick->fd);
-    if (respuesta->codigo_operacion != MEMORIA_OK) {
-        paquete_destroy(respuesta);
-        return NULL;
-    }
-    void* datos = malloc(tamanio);
-    buffer_read(respuesta->buffer, datos, tamanio);
-    paquete_destroy(respuesta);
-
-    return datos;
-}
-
 t_memory_stick* obtener_stick_por_direccion(uint32_t dir_fisica) {
     uint32_t offset = 0;
     for (int i = 0; i < list_size(lista_sticks->lista); i++) {
@@ -157,9 +148,57 @@ t_memory_stick* obtener_stick_por_direccion(uint32_t dir_fisica) {
     return NULL;
 }
 
+uint32_t obtener_offset_stick(t_memory_stick* stick) {
+    uint32_t offset = 0;
+    for (int i = 0; i < list_size(lista_sticks->lista); i++) {
+        t_memory_stick* s = list_get(lista_sticks->lista, i);
+        if (s->id == stick->id) break;
+        offset += s->tamanio;
+    }
+    return offset;
+}
+
+void* leer_de_stick(uint32_t dir_fisica, uint32_t tamanio) {
+    t_memory_stick* stick = obtener_stick_por_direccion(dir_fisica);
+    if (stick == NULL) return NULL;
+    uint32_t dir_local = dir_fisica - obtener_offset_stick(stick);
+
+    pthread_mutex_lock(&stick->mutex_fd);
+
+    // Armo pedido con TAD
+    t_leer_stick* ls = leer_stick_create(dir_local, tamanio);
+    t_paquete* pedido = paquete_create(LEER_STICK, leer_stick_serializar(ls));
+    paquete_send(pedido, stick->fd);
+    paquete_destroy(pedido);
+    leer_stick_destroy(ls);
+
+    // Recibo respuesta
+    t_paquete* respuesta = paquete_recv(stick->fd);
+    if (respuesta == NULL) {
+        pthread_mutex_unlock(&stick->mutex_fd);
+        desconectar_stick(stick->fd);
+        return NULL;
+    }
+    if (respuesta->codigo_operacion != MEMORIA_OK) {
+        paquete_destroy(respuesta);
+        pthread_mutex_unlock(&stick->mutex_fd);
+        return NULL;
+    }
+
+    void* datos = malloc(tamanio);
+    buffer_read(respuesta->buffer, datos, tamanio);
+    paquete_destroy(respuesta);
+    pthread_mutex_unlock(&stick->mutex_fd);
+
+    return datos;
+}
+
 int escribir_en_stick(uint32_t dir_fisica, uint32_t tamanio, void* datos) {
     t_memory_stick* stick = obtener_stick_por_direccion(dir_fisica);
+    if (stick == NULL) return -1;
     uint32_t dir_local = dir_fisica - obtener_offset_stick(stick);
+
+    pthread_mutex_lock(&stick->mutex_fd);
 
     // Armo pedido con TAD
     t_escribir_stick* es = escribir_stick_create(dir_local, tamanio, datos);
@@ -170,20 +209,16 @@ int escribir_en_stick(uint32_t dir_fisica, uint32_t tamanio, void* datos) {
 
     // Recibo respuesta
     t_paquete* respuesta = paquete_recv(stick->fd);
+    if (respuesta == NULL) {
+        pthread_mutex_unlock(&stick->mutex_fd);
+        desconectar_stick(stick->fd);
+        return -1;
+    }
     int resultado = (respuesta->codigo_operacion == MEMORIA_OK) ? 0 : -1;
     paquete_destroy(respuesta);
-
+    pthread_mutex_unlock(&stick->mutex_fd);
+    
     return resultado;
-}
-
-uint32_t obtener_offset_stick(t_memory_stick* stick) {
-    uint32_t offset = 0;
-    for (int i = 0; i < list_size(lista_sticks->lista); i++) {
-        t_memory_stick* s = list_get(lista_sticks->lista, i);
-        if (s->id == stick->id) break;
-        offset += s->tamanio;
-    }
-    return offset;
 }
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%KERNEL%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

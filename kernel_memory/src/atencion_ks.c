@@ -34,7 +34,7 @@ void atender_kernel_scheduler(int fd_ks) {
                 //     log_error(logger, "## PID: %u - Proceso no ha podido crearse", ip->pid);
                 // }
                 //     paquete_send(resp, fd_ks);
-                paquete_destroy(resp);
+                //paquete_destroy(resp);
                 break;
             }
 
@@ -183,7 +183,6 @@ void atender_kernel_scheduler(int fd_ks) {
  
                 // Crear segmento con la base del hueco
                 crear_segmento_en(pid, id_segmento, tamanio, hueco->base);
-                free(hueco);
                 resp = paquete_create(MEMORIA_OK, buffer);
                 paquete_send(resp, fd_ks); 
                 paquete_destroy(resp);
@@ -226,7 +225,7 @@ void atender_kernel_scheduler(int fd_ks) {
                 finalizar_proceso_destroy(fp);
                 paquete_destroy(paquete);
 
-                buffer = buffer_create(0);
+                //buffer = buffer_create(0);
                 finalizar_proceso(pid);
                 // if (resultado == 0) {
                 //     resp = paquete_create(MEMORIA_OK, buffer);
@@ -236,7 +235,7 @@ void atender_kernel_scheduler(int fd_ks) {
                 //     log_error(logger, "## PID: %u - Proceso no ha podido finalizarse", pid);
                 // }
                 //     paquete_send(resp, fd_ks);
-                paquete_destroy(resp);
+                //paquete_destroy(resp);
                 break;
             }
 
