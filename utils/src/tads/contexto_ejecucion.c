@@ -134,3 +134,19 @@ void contexto_escribir_registro(t_contexto_ejecucion* ctx, char* str_registro, u
     if (strcmp(str_registro, "DI")  == 0) { ctx->DI  = valor; return; }
     if (strcmp(str_registro, "PC")  == 0) { ctx->PC  = valor; return; }
 }
+
+uint32_t contexto_tamanio_registro(t_contexto_ejecucion* ctx, char* str_registro) {
+    uint32_t valor;
+    if (strcmp(str_registro, "AX")  == 0) valor = sizeof(ctx->AX);
+    if (strcmp(str_registro, "BX")  == 0) valor = sizeof(ctx->BX);
+    if (strcmp(str_registro, "CX")  == 0) valor = sizeof(ctx->CX);
+    if (strcmp(str_registro, "DX")  == 0) valor = sizeof(ctx->DX);
+    if (strcmp(str_registro, "EAX") == 0) valor = sizeof(ctx->EAX);
+    if (strcmp(str_registro, "EBX") == 0) valor = sizeof(ctx->EBX);
+    if (strcmp(str_registro, "ECX") == 0) valor = sizeof(ctx->ECX);
+    if (strcmp(str_registro, "EDX") == 0) valor = sizeof(ctx->EDX);
+    if (strcmp(str_registro, "SI")  == 0) valor = sizeof(ctx->SI);
+    if (strcmp(str_registro, "DI")  == 0) valor = sizeof(ctx->DI);
+    if (strcmp(str_registro, "PC")  == 0) valor = sizeof(ctx->PC);
+    return valor;
+}

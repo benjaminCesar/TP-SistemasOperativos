@@ -27,14 +27,29 @@ t_resultado_execute* execute_mov_in(t_instruccion* instruccion) {
     log_info(logger, "PID: %d - Ejecutando: MOV IN - Registro Datos:%s", instruccion->pid, registro);
 
     pthread_mutex_lock(&cpu_estado->mutex);
-    // uint32_t direccion_logica = contexto_leer_registro(cpu_estado->contexto_pendiente, "SI");
-    pthread_mutex_unlock(&cpu_estado->mutex);
+    uint32_t direccion_logica = contexto_leer_registro(cpu_estado->contexto_pendiente, "SI");
+    uint32_t tamanio_a_leer = contexto_tamanio_registro(cpu_estado->contexto_pendiente, registro);
     
-    // TODO traducir direccion
+    // traducir direccion
+    uint32_t num_segmento = (uint32_t)floor(direccion_logica / tam_max_segmento);
+    uint32_t desplazamiento_segmento = (uint32_t)(direccion_logica % tam_max_segmento);
+    t_segmento* segmento = list_get(cpu_estado->contexto_pendiente->tabla_segmentos, num_segmento); // TODO verificar si num_segmento corresponde a la posicion o al id del segmento (en caso de se el id, usar list_find)
+    uint32_t direccion_fisica = segmento->base + desplazamiento_segmento; // TODO verificar que la formula sea correcta. segmento->base deberia ser la direccion fisica de inicio del segmento
+
+    // verificar seg_fault
+    uint32_t segmento_tamanio = segmento->limite - segmento->base;
+    if (desplazamiento_segmento + tamanio_a_leer > segmento_tamanio) {
+        log_debug(logger, "PID: %d - SEGMENT FAULT - El proceso intentó acceder a una dirección de memoria fuera de los límites del segmento. Direccion Logica: %d, Tamaño a leer: %d, Limite del segmento: %d", instruccion->pid, direccion_logica, tamanio_a_leer, segmento_tamanio);
+        return resultado_execute_create(RES_SEG_FAULT, false);
+    }
+
     // buscar en MS correspondiente a esa direccion y leer el dato
+    t_memory_stick_entry* ms_entry = memory_stick_entry_find_by_direccion_fisica(memory_sticks, direccion_fisica);
+    // pedir la lectura al memory stick de los bytes direccionFisica + tamanio_a_leer
+        // si direccionFisica + tamanio_a_leer supera el tamaño del memory stick, pedir la lectura hasta el limite del memory stick y luego pedir el resto al/a los memory stick siguiente
+    
     uint32_t dato_leido = 0;
 
-    pthread_mutex_lock(&cpu_estado->mutex);
     contexto_escribir_registro(cpu_estado->contexto_pendiente, registro, dato_leido);
     pthread_mutex_unlock(&cpu_estado->mutex);
 
@@ -170,6 +185,8 @@ t_resultado_execute* execute_stdout(t_instruccion* instruccion) {
     char* tamanio = list_get(instruccion->argumentos, 1);
     log_info(logger, "PID: %d - Ejecutando: STDOUT - Registro Direccion Logica:%s, Registro Tamanio:%s", instruccion->pid, direccion_logica, tamanio);
     
+    // TODO, hay que traducir la direccion logica
+
     return resultado_execute_create(RES_SYSCALL, false);
 }
 
@@ -178,6 +195,8 @@ t_resultado_execute* execute_stdin(t_instruccion* instruccion) {
     char* tamanio = list_get(instruccion->argumentos, 1);
     log_info(logger, "PID: %d - Ejecutando: STDIN - Registro Direccion Logica:%s, Registro Tamanio:%s", instruccion->pid, direccion_logica, tamanio);
     
+    // TODO, hay que traducir la direccion logica
+
     return resultado_execute_create(RES_SYSCALL, false);
 }
 

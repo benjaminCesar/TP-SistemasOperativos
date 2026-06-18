@@ -20,6 +20,13 @@ int main(int argc, char* argv[]) {
 
     cargar_configuracion(argv[1]);
     iniciar_logger();
+    memory_sticks = list_create();
+    if (memory_sticks == NULL) {
+        log_debug(logger, "Error al crear la lista de memory sticks");
+
+        finalizar_modulo();
+        abort();
+    }
 
     //conectar a kernel_scheduler
     conectarse_a_kernel_scheduler();
@@ -38,6 +45,13 @@ int main(int argc, char* argv[]) {
     err = send(km_cliente, &cpu_id, sizeof(cpu_id), 0); // Se envia CPU Id a KERNEL_SCHEDULER
     if (err <= 0) {
         log_debug(logger, "Error al enviar CPU ID a KERNEL_MEMORY");
+
+        finalizar_modulo();
+        abort();
+    }
+    err = recv(km_cliente, &tam_max_segmento, sizeof(int), MSG_WAITALL);
+    if (err <= 0) {
+        log_debug(logger, "Error al recibir tamaño maximo de segmento desde KERNEL_MEMORY");
 
         finalizar_modulo();
         abort();
@@ -204,10 +218,10 @@ void solicitar_contexto_ejecucion() {
 
 void finalizar_modulo() {
     if (cpu_estado != NULL) estado_cpu_destroy(cpu_estado);
+    if (memory_sticks != NULL) list_destroy_and_destroy_elements(memory_sticks, memory_stick_entry_destroy); // memory_stick_entry_destroy libera la conexion con el memory_stick
     
     if (ks_cliente >= 0) liberar_conexion(ks_cliente);
     if (km_cliente >= 0) liberar_conexion(km_cliente);
-    // TODO liberar conexion con memory_stick(s) 
 
     if (logger != NULL) log_destroy(logger);   
     if (config != NULL) config_destroy(config);

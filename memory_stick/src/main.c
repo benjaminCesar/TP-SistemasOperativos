@@ -24,8 +24,13 @@ int main(int argc, char* argv[]) {
     ms_tamanio = atoi(argv[2]);
     log_debug(logger, "Tamaño de Memory Stick: %d", ms_tamanio);
 
+    // TODO reservar memoria con malloc(ms_tamanio)
+
     conectarse_a_kernel_memory();
     log_info(logger, "## Conectado a Kernel Memory");
+    // TODO enviar ms_tamanio a KERNEL_MEMORY
+
+    // TODO hay que tener un hilo escucha para los pedidos de kernel_memory
 
     log_debug(logger, "Aguardando inicio de servidor");
     do {

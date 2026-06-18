@@ -32,5 +32,6 @@ t_contexto_ejecucion* contexto_ejecucion_deserializar(t_buffer* buffer);
 
 uint32_t              contexto_leer_registro(t_contexto_ejecucion* ctx, char* str_registro);
 void                  contexto_escribir_registro(t_contexto_ejecucion* ctx, char* str_registro, uint32_t valor);
+uint32_t              contexto_tamanio_registro(t_contexto_ejecucion* ctx, char* str_registro);
 
 #endif
