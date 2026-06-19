@@ -114,10 +114,6 @@ void cargar_configuracion(char* path_config) {
     config_cpu.puerto_km = config_get_string_value(config, "PUERTO_KM");
     config_cpu.ip_ks     = config_get_string_value(config, "IP_KS");
     config_cpu.puerto_ks = config_get_string_value(config, "PUERTO_KS");
-    // TODO Si existe mas de un memory_stick, cada uno debe tener su propio puerto y su propia ip?
-    // El cpu como reconoce esos puertos y esas ip?
-    config_cpu.ip_ms     = config_get_string_value(config, "IP_MS");
-    config_cpu.puerto_ms = config_get_string_value(config, "PUERTO_MS");
 }
 
 void iniciar_logger() {

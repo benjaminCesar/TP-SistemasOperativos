@@ -1,7 +1,7 @@
 #include "../include/tads_locales/mmu.h"
 
 // Usar funcion encerrada entre mutex, ya que accede a cpu_estado
-traducir_direccion_result* traducir_direccion_logica(uint32_t direccion_logica, uint32_t tamanio_a_leer) {
+traducir_direccion_result* traducir_direccion_logica(uint32_t direccion_logica, uint32_t bytes_a_acceder) {
     t_tipo_resultado tipo_resultado = RES_CONTINUAR;
 
     uint32_t num_segmento = (uint32_t)floor(direccion_logica / tam_max_segmento);
@@ -11,7 +11,7 @@ traducir_direccion_result* traducir_direccion_logica(uint32_t direccion_logica, 
 
     // verificar seg_fault
     uint32_t segmento_tamanio = segmento->limite - segmento->base;
-    if (desplazamiento_segmento + tamanio_a_leer > segmento_tamanio) {
+    if (desplazamiento_segmento + bytes_a_acceder > segmento_tamanio) {
         tipo_resultado = RES_SEG_FAULT;
     }
 

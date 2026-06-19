@@ -35,8 +35,6 @@ typedef struct {
     char* puerto_km;
     char* ip_ks;
     char* puerto_ks;
-    char* ip_ms;
-    char* puerto_ms;
 } t_cpu_config;
 
 extern t_cpu_config config_cpu;
@@ -50,7 +48,7 @@ extern t_config* config;
 extern int cpu_id;
 extern int ks_cliente;
 extern int km_cliente;
-extern int ms_cliente; // Variable temporal, ya que los ms_cliente seran dinamicos. Pueden conectarse en tiempo de ejecucion TODO
+extern int ms_cliente; // Variable temporal, ya que los ms_cliente seran dinamicos. Pueden conectarse en tiempo de ejecucion
 extern int tam_max_segmento;
 
 #endif

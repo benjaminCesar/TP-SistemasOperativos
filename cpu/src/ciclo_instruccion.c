@@ -28,6 +28,9 @@ void ciclo_instruccion() {
 			pthread_mutex_unlock(&cpu_estado->mutex);
 			
 			estado_cpu_reset(cpu_estado);
+			if (instruccion->requiere_traduccion) {
+				sobreescribir_argumentos_instruccion(instruccion, resultado->direccion_fisica, resultado->tamanio);
+			}
 			enviar_syscall_a_kernel_scheduler(instruccion);
 
 			resultado_execute_destroy(resultado);
@@ -213,6 +216,14 @@ void enviar_contexto_a_kernel_memory(t_contexto_ejecucion* contexto) {
 	t_paquete* paquete = paquete_create(GUARDAR_CONTEXTO, buffer);
 	paquete_send(paquete, km_cliente);
 	paquete_destroy(paquete);
+}
+
+void sobreescribir_argumentos_instruccion(t_instruccion* instruccion, uint32_t direccion_fisica, uint32_t tamanio) {
+	char* str_direccion_fisica = string_itoa((int)direccion_fisica);
+	char* str_tamanio = string_itoa((int)tamanio);
+
+	list_replace_and_destroy_element(instruccion->argumentos, 0, str_direccion_fisica, free);
+	list_replace_and_destroy_element(instruccion->argumentos, 1, str_tamanio, free);
 }
 
 void enviar_syscall_a_kernel_scheduler(t_instruccion* instruccion) {

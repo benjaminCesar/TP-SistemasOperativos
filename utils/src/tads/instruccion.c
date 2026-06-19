@@ -12,6 +12,11 @@ t_instruccion* instruccion_create(uint32_t pid, t_codigo_instruccion codigo, t_l
         instruccion->es_syscall = true;
     else 
         instruccion->es_syscall = false;
+
+    if (codigo == STDIN || codigo == STDOUT || codigo == MOV_IN || codigo == MOV_OUT || codigo == COPY_MEM)
+        instruccion->requiere_traduccion = true;
+    else
+        instruccion->requiere_traduccion = false;
     return instruccion;
 }
 

@@ -63,6 +63,7 @@ void* escuchar_km() {
                     pthread_mutex_unlock(&mutex_memory_sticks);
                 }
                 
+                ms_cliente = 0;
                 memory_stick_alta_destroy(ms_alta);
                 break;
 
