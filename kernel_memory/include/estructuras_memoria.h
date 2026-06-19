@@ -17,6 +17,8 @@ bool comparar_por_tamanio_asc(t_hueco* a, t_hueco* b);
 
 bool comparar_por_tamanio_desc(t_hueco* a, t_hueco* b);
 
+bool buscar_hueco_para_tamanio(uint32_t tamanio, uint32_t* base_encontrada);
+
 void compactar(); // -> en caso de haber espacio en memoria pero no ser este contiguo // TODO
 
 void mover_segmento(uint32_t base_origen, uint32_t base_destino, uint32_t tamanio);

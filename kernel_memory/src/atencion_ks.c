@@ -163,29 +163,19 @@ void atender_kernel_scheduler(int fd_ks) {
                     break;
                 }
 
-                // Hay espacio total suficiente
-                t_list* segmentos = obtener_segmentos_ordenados();   // t_list o t_lista?? t_list porque no necesito el mutex
-                t_list* huecos = calcular_huecos(segmentos);        // t_list o t_lista??
-                list_destroy(segmentos);                             
-                t_hueco* hueco = seleccionar_hueco(huecos, tamanio); // Best o Worst Fit
-
-                // Hay espacio pero no contiguo → compactar
-                if (hueco == NULL) {
-                    list_destroy_and_destroy_elements(huecos, free);  // No hay nada que usar, libero      
-                    compactar();
-                    // Recalcular despues de compactar
-                    segmentos = obtener_segmentos_ordenados();
-                    huecos = calcular_huecos(segmentos);
-                    list_destroy(segmentos);                              // No destruir elementos
-                    hueco = seleccionar_hueco(huecos, tamanio);
+                uint32_t base_encontrada;
+                if (!buscar_hueco_para_tamanio(tamanio, &base_encontrada)) {
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    paquete_send(resp, fd_ks);
+                    paquete_destroy(resp);
+                    break;
                 }
- 
+
                 // Crear segmento con la base del hueco
-                crear_segmento_en(pid, id_segmento, tamanio, hueco->base);
-                list_destroy_and_destroy_elements(huecos, free); // Después de usar hueco->base se destruye la lista que lo contiene
+                crear_segmento_en(pid, id_segmento, tamanio, base_encontrada);
 
                 resp = paquete_create(MEMORIA_OK, buffer);
-                paquete_send(resp, fd_ks); 
+                paquete_send(resp, fd_ks);
                 paquete_destroy(resp);
                 break;
             }

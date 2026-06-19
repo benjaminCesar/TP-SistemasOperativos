@@ -123,6 +123,33 @@ bool comparar_por_tamanio_desc(t_hueco* a, t_hueco* b) {
 //     return elegido; // NULL si ningún hueco es suficiente
 // }
 
+bool buscar_hueco_para_tamanio(uint32_t tamanio, uint32_t* base_encontrada) {
+
+    // Hay espacio total suficiente
+    t_list* segmentos_ordenados = obtener_segmentos_ordenados();
+    t_list* huecos = calcular_huecos(segmentos_ordenados);
+    list_destroy(segmentos_ordenados);
+    t_hueco* hueco = seleccionar_hueco(huecos, tamanio); // Best o Worst Fit
+
+    // Hay espacio pero no contiguo → compactar
+    if (hueco == NULL) {
+        list_destroy_and_destroy_elements(huecos, free); // No hay nada que usar, libero 
+        compactar();
+        // Recalcular despues de compactar
+        segmentos_ordenados = obtener_segmentos_ordenados();
+        huecos = calcular_huecos(segmentos_ordenados);
+        list_destroy(segmentos_ordenados);               // No destruir elementos
+        hueco = seleccionar_hueco(huecos, tamanio);
+    }
+
+    bool encontrado = (hueco != NULL);
+    if (encontrado) {
+        *base_encontrada = hueco->base;
+    }
+    list_destroy_and_destroy_elements(huecos, free);    // Después de usar hueco->base se destruye la lista que lo contiene
+    return encontrado;
+}
+
 //compactar -> en caso de haber espacio en memoria pero no ser este contiguo
 void compactar() {
     // Notificamos al Scheduler que necesitamos compactar

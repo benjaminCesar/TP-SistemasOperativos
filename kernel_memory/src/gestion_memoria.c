@@ -519,111 +519,67 @@ int dessuspender_proceso(uint32_t pid) {
 
     t_list* segmentos = proceso->contexto_ejecucion->tabla_segmentos;
 
+    // ---------- FASE 1: reservar huecos para TODOS los segmentos suspendidos ----------
+    t_list* reservados = list_create();
+
     for (int i = 0; i < list_size(segmentos); i++) {
         t_segmento* seg = list_get(segmentos, i);
         if (!seg->suspendido) continue;
 
-        t_list* segmentos_ordenados = obtener_segmentos_ordenados();
-        t_list* huecos = calcular_huecos(segmentos_ordenados);
-        list_destroy(segmentos_ordenados);
-        t_hueco* hueco = seleccionar_hueco(huecos, seg->limite);
-
-        if (hueco == NULL) {
-            list_destroy_and_destroy_elements(huecos, free);
-            log_error(logger, "Sin espacio en sticks para des-suspender PID %u seg %u", pid, seg->id);
+        uint32_t base_encontrada;
+        if (!buscar_hueco_para_tamanio(seg->limite, &base_encontrada)) {
+            // Rollback: nadie copió un byte todavía, solo deshacemos metadata
+            for (int j = 0; j < list_size(reservados); j++) {
+                t_segmento* r = list_get(reservados, j);
+                r->base       = 0;
+                r->suspendido = true;
+            }
+            list_destroy(reservados);
+            log_error(logger, "Sin espacio en sticks para des-suspender PID %u (segmento %u)", pid, seg->id);
             return -1;
         }
+
+        seg->base       = base_encontrada;
+        seg->suspendido = false;  // "reservado": el hueco le pertenece, pero sin datos reales todavía
+        list_add(reservados, seg);
+    }
+
+    // ---------- FASE 2: copiar los datos reales de SWAP a los huecos ya reservados ----------
+    for (int i = 0; i < list_size(reservados); i++) {
+        t_segmento* seg = list_get(reservados, i);
 
         void* bloque_buf = malloc(swap_block_size);
         for (uint32_t b = 0; b < seg->num_bloques_swap; b++) {
             void* leido = leer_bloque_de_swap(seg->bloques_swap[b]);
             if (leido == NULL) {
                 free(bloque_buf);
-                list_destroy_and_destroy_elements(huecos, free);
-                return -1;
+                list_destroy(reservados);
+                return -1;  // SWAP desconectado — caso ya aceptado fuera de alcance
             }
 
             uint32_t offset     = b * swap_block_size;
-            uint32_t a_escribir = (offset + swap_block_size <= seg->limite)
-                                  ? swap_block_size
-                                  : seg->limite - offset;
+            uint32_t a_escribir = (offset + swap_block_size <= seg->limite) ? swap_block_size : seg->limite - offset;
             memcpy(bloque_buf, leido, a_escribir);
             free(leido);
-            if (escribir_en_stick(hueco->base + offset, a_escribir, bloque_buf) != 0) {
+
+            if (escribir_en_stick(seg->base + offset, a_escribir, bloque_buf) != 0) {
                 free(bloque_buf);
-                list_destroy_and_destroy_elements(huecos, free);
-                return -1;
+                list_destroy(reservados);
+                return -1;  // stick desconectado → desconectar_stick ya destruyó todo
             }
         }
         free(bloque_buf);
 
-        for (uint32_t b = 0; b < seg->num_bloques_swap; b++)
+        for (uint32_t b = 0; b < seg->num_bloques_swap; b++) {
             liberar_bloque_swap(seg->bloques_swap[b]);
+        }
         free(seg->bloques_swap);
         seg->bloques_swap     = NULL;
         seg->num_bloques_swap = 0;
 
-        seg->base       = hueco->base;     // última lectura de hueco
-        seg->suspendido = false;
-
-        list_destroy_and_destroy_elements(huecos, free);  // recién ahora, y ya no hace falta free(hueco) suelto
-
         log_info(logger, "## Segmento %u del PID %u restaurado de SWAP a base %u", seg->id, pid, seg->base);
     }
+
+    list_destroy(reservados);
     return 0;
 }
-
-// int dessuspender_proceso(uint32_t pid) {
-//     t_proceso* proceso = buscar_proceso_por_pid(pid);
-//     if (proceso == NULL) return -1;
-
-//     t_list* segmentos = proceso->contexto_ejecucion->tabla_segmentos;
-
-//     for (int i = 0; i < list_size(segmentos); i++) {
-//         t_segmento* seg = list_get(segmentos, i);
-//         if (!seg->suspendido) continue;
-
-//         // Buscar hueco para este segmento (reutiliza tu lógica existente)
-//         t_list* segmentos = obtener_segmentos_ordenados();
-//         t_list* huecos = calcular_huecos(segmentos);
-//         list_destroy(segmentos);
-//         t_hueco* hueco = seleccionar_hueco(huecos, seg->limite);
- 
-//         if (hueco == NULL) {
-//             log_error(logger, "Sin espacio en sticks para des-suspender PID %u seg %u", pid, seg->id);
-//             return -1;
-//         }
-
-//         // Leer desde SWAP y escribir en stick
-//         void* bloque_buf = malloc(swap_block_size);
-//         for (uint32_t b = 0; b < seg->num_bloques_swap; b++) {
-//             void* leido = leer_bloque_de_swap(seg->bloques_swap[b]);
-//             if (leido == NULL) { free(bloque_buf); free(hueco); return -1; }
-
-//             uint32_t offset   = b * swap_block_size;
-//             uint32_t a_escribir = (offset + swap_block_size <= seg->limite)? swap_block_size : seg->limite - offset;
-//             memcpy(bloque_buf, leido, a_escribir);
-//             free(leido);
-//             if (escribir_en_stick(hueco->base + offset, a_escribir, bloque_buf) != 0) {
-//                 free(bloque_buf);
-//                 free(hueco);
-//                 return -1;
-//             }
-//         }
-//         free(bloque_buf);
-
-//         // Liberar bloques en SWAP
-//         for (uint32_t b = 0; b < seg->num_bloques_swap; b++)
-//             liberar_bloque_swap(seg->bloques_swap[b]);
-//         free(seg->bloques_swap);
-//         seg->bloques_swap     = NULL;
-//         seg->num_bloques_swap = 0;
-
-//         seg->base    = hueco->base;
-//         seg->suspendido = false;
-//         free(hueco);
-
-//         log_info(logger, "## Segmento %u del PID %u restaurado de SWAP a base %u", seg->id, pid, seg->base);
-//     }
-//     return 0;
-// }
