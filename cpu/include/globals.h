@@ -1,6 +1,10 @@
 #ifndef CPU_GLOBALS_H_
 #define CPU_GLOBALS_H_
 
+#ifndef MIN
+#define MIN(a,b) ((a) < (b) ? (a) : (b))
+#endif
+
 #include <stdint.h>
 #include <sys/socket.h>
 #include <pthread.h>
@@ -19,6 +23,8 @@
 #include <tads/peticion_instruccion.h>
 #include <tads/instruccion.h>
 #include <tads/memory_stick_alta.h>
+#include <tads/ms_read_write.h>
+
 #include "./tads_locales/estado_cpu.h"
 #include "./tads_locales/memory_stick_entry.h"
 

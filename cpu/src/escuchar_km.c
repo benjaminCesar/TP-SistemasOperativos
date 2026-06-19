@@ -38,7 +38,7 @@ void* escuchar_km() {
 
                 pthread_mutex_lock(&cpu_estado->mutex);
                 if (cpu_estado->instruccion_pendiente != NULL) {
-                    log_error(logger, "PID: %d - Llegó una nueva instrucción a interpretar mientras había otra pendiente. Se sobreescribe la instrucción pendiente.", cpu_estado->pid_actual);
+                    log_error(logger, "PID: %u - Llegó una nueva instrucción a interpretar mientras había otra pendiente. Se sobreescribe la instrucción pendiente.", cpu_estado->pid_actual);
                     instruccion_a_interpretar_destroy(cpu_estado->instruccion_pendiente);
                 }
                 cpu_estado->instruccion_pendiente = instruccion_a_interpretar_create(instruccion->instruccion); // Creamos una nueva instruccion a interpretar para guardarla en el estado de la CPU. Luego la destruimos a esta instruccion deserializada

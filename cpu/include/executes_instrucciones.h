@@ -1,8 +1,7 @@
 #ifndef EXECUTES_INSTRUCCIONES_H_
 #define EXECUTES_INSTRUCCIONES_H_
 
-#include "globals.h"
-#include "tads_locales/resultado_execute.h"
+#include "tads_locales/mmu.h"
 
 t_resultado_execute* execute_noop(t_instruccion* instruccion);
 
@@ -39,5 +38,11 @@ t_resultado_execute* execute_stdin(t_instruccion* instruccion);
 t_resultado_execute* execute_init_proc(t_instruccion* instruccion);
 
 t_resultado_execute* execute_exit(t_instruccion* instruccion);
+
+
+// EXTRAS (Lecturas y Escrituras)
+
+uint32_t leer_en_ms(uint32_t pid, uint32_t direccion_fisica, uint32_t tamanio_a_leer);
+uint32_t escribir_en_ms(uint32_t pid, uint32_t direccion_fisica, uint32_t dato_a_escribir, uint32_t tamanio_a_escribir);
 
 #endif

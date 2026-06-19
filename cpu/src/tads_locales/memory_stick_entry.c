@@ -20,6 +20,7 @@ bool _tiene_base_menor_que(void* a, void* b) {
     return ms_entry_a->base < ms_entry_b->base;
 }
 
+// usar entre mutex, ya que accede a la lista de memory sticks
 t_memory_stick_entry* memory_stick_entry_find_by_direccion_fisica(t_list* memory_sticks, uint32_t direccion_fisica) {
     bool _contiene_direccion_fisica(void* ptr) {
         t_memory_stick_entry* ms_entry = (t_memory_stick_entry*) ptr;

@@ -5,7 +5,7 @@ void ciclo_instruccion() {
 		fetch();
         
         pthread_mutex_lock(&cpu_estado->mutex);
-        log_info(logger, "PID: %d - FETCH - Program Counter: %d", cpu_estado->pid_actual, cpu_estado->contexto_pendiente->PC);
+        log_info(logger, "PID: %u - FETCH - Program Counter: %d", cpu_estado->pid_actual, cpu_estado->contexto_pendiente->PC);
 		pthread_mutex_unlock(&cpu_estado->mutex);
         
         sem_wait(&cpu_estado->sem_recepcion_instruccion);
@@ -229,31 +229,31 @@ void enviar_proceso_a_kernel_scheduler(uint32_t pid, t_codigo_interrupcion codig
 
 	switch (codigo) {
 		case SEG_FAULT:
-			log_debug(logger, "PID: %d - Enviando a KERNEL_SCHEDULER interrupcion por SEG_FAULT", pid);
+			log_debug(logger, "PID: %u - Enviando a KERNEL_SCHEDULER interrupcion por SEG_FAULT", pid);
 			interrupcion = interrupcion_create(pid, codigo, "Error: Segmentation Fault (SEG_FAULT)");
 			buffer = interrupcion_serializar(interrupcion);
 			break;
 
 		case FIN_QUANTUM:
-			log_debug(logger, "PID: %d - Enviando a KERNEL_SCHEDULER interrupcion por FIN_QUANTUM", pid);
+			log_debug(logger, "PID: %u - Enviando a KERNEL_SCHEDULER interrupcion por FIN_QUANTUM", pid);
 			interrupcion = interrupcion_create(pid, codigo, "Desalojo por fin de quantum (FIN_QUANTUM)");
 			buffer = interrupcion_serializar(interrupcion);
 			break;
 
 		case DESALOJO_PRIORIDAD:
-			log_debug(logger, "PID: %d - Enviando a KERNEL_SCHEDULER interrupcion por DESALOJO_PRIORIDAD", pid);
+			log_debug(logger, "PID: %u - Enviando a KERNEL_SCHEDULER interrupcion por DESALOJO_PRIORIDAD", pid);
 			interrupcion = interrupcion_create(pid, codigo, "Desalojo por prioridad (DESALOJO_PRIORIDAD)");
 			buffer = interrupcion_serializar(interrupcion);
 			break;
 
 		case DESALOJO_COMPACTACION:
-			log_debug(logger, "PID: %d - Enviando a KERNEL_SCHEDULER interrupcion por DESALOJO_COMPACTACION", pid);
+			log_debug(logger, "PID: %u - Enviando a KERNEL_SCHEDULER interrupcion por DESALOJO_COMPACTACION", pid);
 			interrupcion = interrupcion_create(pid, codigo, "Desalojo por compactacion de memoria (DESALOJO_COMPACTACION)");
 			buffer = interrupcion_serializar(interrupcion);
 			break;
 
 		default:
-			log_error(logger, "PID: %d - Interrupcion con codigo desconocido: %d. No se envia a KERNEL_SCHEDULER", pid, codigo);
+			log_error(logger, "PID: %u - Interrupcion con codigo desconocido: %d. No se envia a KERNEL_SCHEDULER", pid, codigo);
 			break;
 	}
 

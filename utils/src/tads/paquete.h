@@ -56,6 +56,12 @@ typedef enum {
   MEMORIA_OK,
   MEMORIA_ERROR,
 
+  //MS-CPU-KM
+  MS_REQUEST_LECTURA,
+  MS_RESPONSE_LECTURA,
+  MS_REQUEST_ESCRITURA,
+  MS_RESPONSE_ESCRITURA
+
   // ... otros códigos que vayamos agregando
 } t_codigo_operacion;
 

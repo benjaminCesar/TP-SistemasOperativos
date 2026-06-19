@@ -106,7 +106,7 @@ bool contexto_es_registro_8(char* str_registro) {
 }
 
 uint32_t contexto_leer_registro(t_contexto_ejecucion* ctx, char* str_registro) {
-    uint32_t valor;
+    uint32_t valor = 0;
     if (strcmp(str_registro, "AX")  == 0) valor = ctx->AX;
     if (strcmp(str_registro, "BX")  == 0) valor = ctx->BX;
     if (strcmp(str_registro, "CX")  == 0) valor = ctx->CX;
@@ -136,7 +136,7 @@ void contexto_escribir_registro(t_contexto_ejecucion* ctx, char* str_registro, u
 }
 
 uint32_t contexto_tamanio_registro(t_contexto_ejecucion* ctx, char* str_registro) {
-    uint32_t valor;
+    uint32_t valor = 0;
     if (strcmp(str_registro, "AX")  == 0) valor = sizeof(ctx->AX);
     if (strcmp(str_registro, "BX")  == 0) valor = sizeof(ctx->BX);
     if (strcmp(str_registro, "CX")  == 0) valor = sizeof(ctx->CX);
