@@ -25,7 +25,9 @@ t_list* obtener_segmentos_ordenados() {
         t_proceso* proceso = list_get(lista_procesos->lista, i);
         t_list* tabla = proceso->contexto_ejecucion->tabla_segmentos;
         for (int j = 0; j < list_size(tabla); j++) {
-            list_add(segmentos, list_get(tabla, j));
+            t_segmento* seg = list_get(tabla, j);
+            if (seg->suspendido) continue;  // no ocupa memoria física
+            list_add(segmentos, seg);
         }
     }
     pthread_mutex_unlock(&lista_procesos->mutex);
@@ -45,8 +47,7 @@ t_list* calcular_huecos(t_list* segmentos) {
     uint32_t cursor = 0;
 
     for (int i = 0; i < list_size(segmentos); i++) {
-        t_segmento* seg = list_get(segmentos, i);
-        
+        t_segmento* seg = list_get(segmentos, i); 
         if (seg->base > cursor) {
             t_hueco* hueco = malloc(sizeof(t_hueco));
             hueco->base    = cursor;
@@ -187,6 +188,9 @@ void crear_segmento_en(uint32_t pid, uint32_t id_segmento, uint32_t tamanio, uin
     segmento->id     = id_segmento;
     segmento->base   = base;
     segmento->limite = tamanio;
+    segmento->suspendido       = false;
+    segmento->bloques_swap     = NULL;
+    segmento->num_bloques_swap = 0;
 
     list_add(proceso->contexto_ejecucion->tabla_segmentos, segmento);
 
@@ -205,7 +209,15 @@ int eliminar_segmento(uint32_t pid, uint32_t id_segmento) {
         t_segmento* segmento = list_get(tabla, i);
         if (segmento->id == id_segmento) {
             list_remove(tabla, i);
+            // Si estaba en SWAP, liberar cada bloque del bitmap antes de hacer free
+            if (segmento->suspendido) {
+                for (uint32_t b = 0; b < segmento->num_bloques_swap; b++) {
+                    liberar_bloque_swap(segmento->bloques_swap[b]);
+                }
+            }
+            free(segmento->bloques_swap);
             free(segmento);
+            log_info(logger, "## PID: %u - Segmento Eliminado %u ", pid, id_segmento);
             return 0;
         }
     }

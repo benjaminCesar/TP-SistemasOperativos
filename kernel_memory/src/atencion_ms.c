@@ -21,6 +21,8 @@ void atender_memory_stick(int fd_ms) {
 	log_info(logger, "## Memory Stick de %u bytes Conectada", tamanio);
 	registrar_stick(fd_ms, tamanio);
 
+	//registrar_stick_destroy(rs);
+
 	// Ya no hace falta loopear: la desconexión la detectan leer_de_stick/escribir_en_stick la próxima vez que se use este stick.
 	// while(1) {
 	// 	t_paquete* paquete = paquete_recv(fd_ms);

@@ -13,6 +13,11 @@ t_lista* lista_cpus = NULL;
 t_lista* lista_procesos = NULL;
 t_lista* lista_sticks = NULL;
 
-int swap_block_size = 0;
-int swap_tam_total = 0;
+pthread_mutex_t mutex_fd_swap;
+uint32_t swap_block_size = 0;
+uint32_t swap_tam_total = 0;
+uint32_t swap_cant_bloques = 0;
+bool* swap_bloques_libres = NULL;
+pthread_mutex_t mutex_swap_bloques;
+
 uint32_t tamanio_memoria_total = 0;

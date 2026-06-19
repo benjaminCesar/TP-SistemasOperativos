@@ -168,21 +168,22 @@ void atender_kernel_scheduler(int fd_ks) {
                 t_list* huecos = calcular_huecos(segmentos);        // t_list o t_lista??
                 list_destroy(segmentos);                             
                 t_hueco* hueco = seleccionar_hueco(huecos, tamanio); // Best o Worst Fit
-                list_destroy_and_destroy_elements(huecos, free);     
 
-                if (hueco == NULL) {
                 // Hay espacio pero no contiguo → compactar
+                if (hueco == NULL) {
+                    list_destroy_and_destroy_elements(huecos, free);  // No hay nada que usar, libero      
                     compactar();
                     // Recalcular despues de compactar
                     segmentos = obtener_segmentos_ordenados();
                     huecos = calcular_huecos(segmentos);
-                    list_destroy(segmentos);                              // no destruir elementos
+                    list_destroy(segmentos);                              // No destruir elementos
                     hueco = seleccionar_hueco(huecos, tamanio);
-                    list_destroy_and_destroy_elements(huecos, free);      // destruir elementos
                 }
  
                 // Crear segmento con la base del hueco
                 crear_segmento_en(pid, id_segmento, tamanio, hueco->base);
+                list_destroy_and_destroy_elements(huecos, free); // Después de usar hueco->base se destruye la lista que lo contiene
+
                 resp = paquete_create(MEMORIA_OK, buffer);
                 paquete_send(resp, fd_ks); 
                 paquete_destroy(resp);
@@ -211,13 +212,45 @@ void atender_kernel_scheduler(int fd_ks) {
                 break;
             }
 
-            // case SUSPENDER_PROCESO:{
-            //     break;
-            // }
+            case SUSPENDER_PROCESO: {
+                uint32_t pid = buffer_read_uint32(paquete->buffer);
+                paquete_destroy(paquete);
 
-            // case DES-SUSPENDER_PROCESO:{
-            //     break;
-            // }
+                log_info(logger, "## Suspendiendo proceso PID: %u", pid);
+                int resultado = suspender_proceso(pid);
+
+                 buffer = buffer_create(0);
+                if(resultado == 0){
+                    resp = paquete_create(MEMORIA_OK, buffer);
+                    log_info(logger, "## PID: %u - Proceso suspendido", pid);
+                } else {
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    log_info(logger, "## PID: %u - Proceso no ha podido suspenderse", pid);
+                }   
+                paquete_send(resp, fd_ks);
+                paquete_destroy(resp);
+                break;
+            }
+
+            case DESSUSPENDER_PROCESO: {
+                uint32_t pid = buffer_read_uint32(paquete->buffer);
+                paquete_destroy(paquete);;
+
+                log_info(logger, "## Des-suspendiendo proceso PID: %u", pid);
+                int resultado = dessuspender_proceso(pid);
+
+                 buffer = buffer_create(0);
+                if(resultado == 0){
+                    resp = paquete_create(MEMORIA_OK, buffer);
+                    log_info(logger, "## PID: %u - Proceso des-suspendido", pid);
+                } else {
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    log_info(logger, "## PID: %u - Proceso no ha podido des-suspenderse", pid);
+                }   
+                paquete_send(resp, fd_ks);
+                paquete_destroy(resp);
+                break;
+            }
 
             case FINALIZAR_PROCESO: {
                 t_finalizar_proceso* fp = finalizar_proceso_deserializar(paquete->buffer);

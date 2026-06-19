@@ -30,6 +30,7 @@
 #include <tads/operaciones_km_ms.h>
 
 // Comunicacion con SWAP
+#include <tads/operaciones_km_swap.h>
 
 extern int variable_global;
 
@@ -88,8 +89,13 @@ extern t_lista* lista_cpus;
 extern t_lista* lista_procesos;
 extern t_lista* lista_sticks;
 
-extern int swap_block_size;
-extern int swap_tam_total;
+extern pthread_mutex_t mutex_fd_swap;         // serializa send+recv sobre fd_swap
+extern uint32_t swap_block_size;
+extern uint32_t swap_tam_total;
+extern uint32_t swap_cant_bloques;     // swap_tam_total / swap_block_size
+extern bool* swap_bloques_libres;      // bitmap(array de bools, índice = número de bloque): true -> bloque libre
+extern pthread_mutex_t mutex_swap_bloques;    // protege el bitmap
+
 extern uint32_t tamanio_memoria_total; // Contador global de bytes disponibles
 
 #endif

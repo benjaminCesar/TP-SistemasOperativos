@@ -338,3 +338,292 @@ void notificacion_baja_stick_a_cpu(t_memory_stick* stick, int fd_cpu) {
     paquete_send(paquete, fd_cpu);
     paquete_destroy(paquete);
 }
+
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%SWAP%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+void inicializar_bloques_swap(uint32_t cantidad) {
+    pthread_mutex_lock(&mutex_swap_bloques);
+    free(swap_bloques_libres);  // por si se llama dos veces
+    swap_bloques_libres = malloc(cantidad * sizeof(bool));
+    for (uint32_t i = 0; i < cantidad; i++)
+        swap_bloques_libres[i] = true;
+    pthread_mutex_unlock(&mutex_swap_bloques);
+}
+
+// Devuelve número de bloque libre, o -1 si no hay.
+int32_t asignar_bloque_swap() {
+    pthread_mutex_lock(&mutex_swap_bloques);
+    for (uint32_t i = 0; i < swap_cant_bloques; i++) {
+        if (swap_bloques_libres[i]) {
+            swap_bloques_libres[i] = false;
+            pthread_mutex_unlock(&mutex_swap_bloques);
+            return (int32_t) i;
+        }
+    }
+    pthread_mutex_unlock(&mutex_swap_bloques);
+    return -1;
+}
+
+void liberar_bloque_swap(uint32_t numero) {
+    pthread_mutex_lock(&mutex_swap_bloques);
+    if (numero < swap_cant_bloques) {
+        swap_bloques_libres[numero] = true;
+    }
+    pthread_mutex_unlock(&mutex_swap_bloques);
+}
+
+// Devuelve malloc'd con block_size bytes, o NULL si falla.
+void* leer_bloque_de_swap(uint32_t numero_bloque) {
+    if (fd_swap == -1) return NULL;
+
+    pthread_mutex_lock(&mutex_fd_swap);
+
+    t_leer_bloque_swap* pedido = leer_bloque_swap_create(numero_bloque);
+    t_paquete* pkt = paquete_create(LEER_BLOQUE_SWAP, leer_bloque_swap_serializar(pedido));
+    paquete_send(pkt, fd_swap);
+    paquete_destroy(pkt);
+    leer_bloque_swap_destroy(pedido);
+
+    t_paquete* resp = paquete_recv(fd_swap);
+    if (resp == NULL) {
+        pthread_mutex_unlock(&mutex_fd_swap);
+        log_error(logger, "SWAP se desconectó durante lectura del bloque %u", numero_bloque);
+        // TODO: manejar desconexión de SWAP si la cátedra lo requiere
+        return NULL;
+    }
+
+    t_respuesta_swap* r = respuesta_swap_deserializar(resp->buffer);
+    paquete_destroy(resp);
+    pthread_mutex_unlock(&mutex_fd_swap);
+
+    if (r == NULL || !r->exitoso || r->datos == NULL) {
+        respuesta_swap_destroy(r);
+        return NULL;
+    }
+
+    void* datos = malloc(r->tamanio);
+    memcpy(datos, r->datos, r->tamanio);
+    respuesta_swap_destroy(r);
+    return datos;
+}
+
+// Devuelve 0 si ok, -1 si falla.
+// datos debe tener exactamente swap_block_size bytes (con padding si hace falta).
+int escribir_bloque_en_swap(uint32_t numero_bloque, void* datos) {
+    if (fd_swap == -1) return -1;
+
+    pthread_mutex_lock(&mutex_fd_swap);
+
+    t_escribir_bloque_swap* pedido = escribir_bloque_swap_create(numero_bloque, swap_block_size, datos);
+    t_paquete* pkt = paquete_create(ESCRIBIR_BLOQUE_SWAP, escribir_bloque_swap_serializar(pedido));
+    paquete_send(pkt, fd_swap);
+    paquete_destroy(pkt);
+    escribir_bloque_swap_destroy(pedido);
+
+    t_paquete* resp = paquete_recv(fd_swap);
+    if (resp == NULL) {
+        pthread_mutex_unlock(&mutex_fd_swap);
+        log_error(logger, "SWAP se desconectó durante escritura del bloque %u", numero_bloque);
+        return -1;
+    }
+
+    t_respuesta_swap* r = respuesta_swap_deserializar(resp->buffer);
+    paquete_destroy(resp);
+    pthread_mutex_unlock(&mutex_fd_swap);
+
+    int resultado = (r != NULL && r->exitoso) ? 0 : -1;
+    respuesta_swap_destroy(r);
+    return resultado;
+}
+
+int suspender_proceso(uint32_t pid) {
+    if (fd_swap == -1) {
+        log_error(logger, "No hay SWAP conectado — no se puede suspender PID %u", pid);
+        return -1;
+    }
+
+    t_proceso* proceso = buscar_proceso_por_pid(pid);
+    if (proceso == NULL) return -1;
+
+    t_list* segmentos = proceso->contexto_ejecucion->tabla_segmentos;
+
+    // ---------- Chequeo previo: ¿entran TODOS los segmentos del proceso en SWAP? ----------
+    uint32_t bloques_necesarios = 0;
+    for (int i = 0; i < list_size(segmentos); i++) {
+        t_segmento* seg = list_get(segmentos, i);
+        if (seg->suspendido) continue;                         // creo que no hace falta, no deberia haber un segmento suspendido del proceso que queremos suspender
+        bloques_necesarios += (seg->limite + swap_block_size - 1) / swap_block_size;
+    }
+    if (bloques_necesarios == 0) return 0;  // Ya estaba suspendido
+
+    pthread_mutex_lock(&mutex_swap_bloques);
+    uint32_t libres = 0;
+    for (uint32_t i = 0; i < swap_cant_bloques; i++) {
+        if (swap_bloques_libres[i]){
+            libres++;
+        }
+    } 
+    pthread_mutex_unlock(&mutex_swap_bloques);
+
+    if (libres < bloques_necesarios) {
+        log_error(logger, "Sin espacio en SWAP para suspender PID %u (necesita %u, hay %u libres)", pid, bloques_necesarios, libres);
+        return -1;  // No se toca nada, ningun segmento del proceso cambia de estado
+    }
+
+    // ---------- Ya garantizamos el espacio: mover segmento por segmento ----------
+    for (int i = 0; i < list_size(segmentos); i++) {
+        t_segmento* seg = list_get(segmentos, i);
+        if (seg->suspendido) continue;              // creo que no hace falta, no deberia haber un segmento suspendido del proceso que queremos suspender
+
+        uint32_t num_bloques = (seg->limite + swap_block_size - 1) / swap_block_size;
+        uint32_t* bloques = malloc(num_bloques * sizeof(uint32_t));
+        for (uint32_t b = 0; b < num_bloques; b++) {
+            bloques[b] = (uint32_t) asignar_bloque_swap();  // no puede dar -1: ya se garantizó espacio
+        }
+        void* datos = leer_de_stick(seg->base, seg->limite);
+        if (datos == NULL) {
+            // El stick se desconectó. desconectar_stick ya destruyó todos los procesos (incluido este), así que no hay nada más que deshacer.
+            free(bloques);
+            return -1;
+        }
+
+        void* bloque_buf = calloc(1, swap_block_size);
+        for (uint32_t b = 0; b < num_bloques; b++) {
+            uint32_t offset   = b * swap_block_size;
+            uint32_t a_copiar = (offset + swap_block_size <= seg->limite)? swap_block_size : seg->limite - offset;
+            memset(bloque_buf, 0, swap_block_size);
+            memcpy(bloque_buf, (char*) datos + offset, a_copiar);
+            escribir_bloque_en_swap(bloques[b], bloque_buf);  
+        }
+        free(bloque_buf);
+        free(datos);
+
+        seg->bloques_swap     = bloques;
+        seg->num_bloques_swap = num_bloques;
+        seg->base             = 0;
+        seg->suspendido       = true;
+
+        log_info(logger, "## Segmento %u del PID %u suspendido a SWAP (%u bloques)", seg->id, pid, num_bloques);
+    }
+    return 0;
+}
+
+int dessuspender_proceso(uint32_t pid) {
+    if (fd_swap == -1) {
+        log_error(logger, "No hay SWAP conectado — no se puede des-suspender PID %u", pid);
+        return -1;
+    }
+
+    t_proceso* proceso = buscar_proceso_por_pid(pid);
+    if (proceso == NULL) return -1;
+
+    t_list* segmentos = proceso->contexto_ejecucion->tabla_segmentos;
+
+    for (int i = 0; i < list_size(segmentos); i++) {
+        t_segmento* seg = list_get(segmentos, i);
+        if (!seg->suspendido) continue;
+
+        t_list* segmentos_ordenados = obtener_segmentos_ordenados();
+        t_list* huecos = calcular_huecos(segmentos_ordenados);
+        list_destroy(segmentos_ordenados);
+        t_hueco* hueco = seleccionar_hueco(huecos, seg->limite);
+
+        if (hueco == NULL) {
+            list_destroy_and_destroy_elements(huecos, free);
+            log_error(logger, "Sin espacio en sticks para des-suspender PID %u seg %u", pid, seg->id);
+            return -1;
+        }
+
+        void* bloque_buf = malloc(swap_block_size);
+        for (uint32_t b = 0; b < seg->num_bloques_swap; b++) {
+            void* leido = leer_bloque_de_swap(seg->bloques_swap[b]);
+            if (leido == NULL) {
+                free(bloque_buf);
+                list_destroy_and_destroy_elements(huecos, free);
+                return -1;
+            }
+
+            uint32_t offset     = b * swap_block_size;
+            uint32_t a_escribir = (offset + swap_block_size <= seg->limite)
+                                  ? swap_block_size
+                                  : seg->limite - offset;
+            memcpy(bloque_buf, leido, a_escribir);
+            free(leido);
+            if (escribir_en_stick(hueco->base + offset, a_escribir, bloque_buf) != 0) {
+                free(bloque_buf);
+                list_destroy_and_destroy_elements(huecos, free);
+                return -1;
+            }
+        }
+        free(bloque_buf);
+
+        for (uint32_t b = 0; b < seg->num_bloques_swap; b++)
+            liberar_bloque_swap(seg->bloques_swap[b]);
+        free(seg->bloques_swap);
+        seg->bloques_swap     = NULL;
+        seg->num_bloques_swap = 0;
+
+        seg->base       = hueco->base;     // última lectura de hueco
+        seg->suspendido = false;
+
+        list_destroy_and_destroy_elements(huecos, free);  // recién ahora, y ya no hace falta free(hueco) suelto
+
+        log_info(logger, "## Segmento %u del PID %u restaurado de SWAP a base %u", seg->id, pid, seg->base);
+    }
+    return 0;
+}
+
+// int dessuspender_proceso(uint32_t pid) {
+//     t_proceso* proceso = buscar_proceso_por_pid(pid);
+//     if (proceso == NULL) return -1;
+
+//     t_list* segmentos = proceso->contexto_ejecucion->tabla_segmentos;
+
+//     for (int i = 0; i < list_size(segmentos); i++) {
+//         t_segmento* seg = list_get(segmentos, i);
+//         if (!seg->suspendido) continue;
+
+//         // Buscar hueco para este segmento (reutiliza tu lógica existente)
+//         t_list* segmentos = obtener_segmentos_ordenados();
+//         t_list* huecos = calcular_huecos(segmentos);
+//         list_destroy(segmentos);
+//         t_hueco* hueco = seleccionar_hueco(huecos, seg->limite);
+ 
+//         if (hueco == NULL) {
+//             log_error(logger, "Sin espacio en sticks para des-suspender PID %u seg %u", pid, seg->id);
+//             return -1;
+//         }
+
+//         // Leer desde SWAP y escribir en stick
+//         void* bloque_buf = malloc(swap_block_size);
+//         for (uint32_t b = 0; b < seg->num_bloques_swap; b++) {
+//             void* leido = leer_bloque_de_swap(seg->bloques_swap[b]);
+//             if (leido == NULL) { free(bloque_buf); free(hueco); return -1; }
+
+//             uint32_t offset   = b * swap_block_size;
+//             uint32_t a_escribir = (offset + swap_block_size <= seg->limite)? swap_block_size : seg->limite - offset;
+//             memcpy(bloque_buf, leido, a_escribir);
+//             free(leido);
+//             if (escribir_en_stick(hueco->base + offset, a_escribir, bloque_buf) != 0) {
+//                 free(bloque_buf);
+//                 free(hueco);
+//                 return -1;
+//             }
+//         }
+//         free(bloque_buf);
+
+//         // Liberar bloques en SWAP
+//         for (uint32_t b = 0; b < seg->num_bloques_swap; b++)
+//             liberar_bloque_swap(seg->bloques_swap[b]);
+//         free(seg->bloques_swap);
+//         seg->bloques_swap     = NULL;
+//         seg->num_bloques_swap = 0;
+
+//         seg->base    = hueco->base;
+//         seg->suspendido = false;
+//         free(hueco);
+
+//         log_info(logger, "## Segmento %u del PID %u restaurado de SWAP a base %u", seg->id, pid, seg->base);
+//     }
+//     return 0;
+// }

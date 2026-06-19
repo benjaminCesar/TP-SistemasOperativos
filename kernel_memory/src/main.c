@@ -25,6 +25,8 @@ int main(int argc, char* argv[]) {
     lista_cpus    = inicializarListaYSemaforo();
     lista_procesos = inicializarListaYSemaforo();
     lista_sticks  = inicializarListaYSemaforo();
+    pthread_mutex_init(&mutex_fd_swap, NULL);
+    pthread_mutex_init(&mutex_swap_bloques, NULL);
 
     log_debug(logger, "Aguardando inicio de servidor");
     do {

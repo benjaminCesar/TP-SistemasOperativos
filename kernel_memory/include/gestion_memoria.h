@@ -2,6 +2,7 @@
 #define GESTION_MEMORIA_H
 
 #include "globals.h" 
+#include "estructuras_memoria.h"
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% INICIALIZACION Y FUNCIONES LISTA %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -54,5 +55,21 @@ void notificar_todas_cpus(t_memory_stick* stick, t_codigo_operacion operacion);
 void notificacion_alta_stick_a_cpu(t_memory_stick* stick, int fd_cpu); 
 
 void notificacion_baja_stick_a_cpu(t_memory_stick* stick, int fd_cpu); 
+
+//%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%SWAP%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+void    inicializar_bloques_swap(uint32_t cantidad);
+
+int32_t asignar_bloque_swap(void);
+
+void    liberar_bloque_swap(uint32_t numero);
+
+void*   leer_bloque_de_swap(uint32_t numero_bloque);
+
+int     escribir_bloque_en_swap(uint32_t numero_bloque, void* datos);
+
+int     suspender_proceso(uint32_t pid);
+
+int     dessuspender_proceso(uint32_t pid);
 
 #endif
