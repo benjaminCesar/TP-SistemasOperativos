@@ -28,7 +28,7 @@ int main(int argc, char* argv[]) {
     // reservamos la memoria del memory_stick
     memoria = malloc(ms_tamanio);
     if (memoria == NULL) {
-        log_error(logger, "No se pudo reservar memoria")
+        log_error(logger, "No se pudo reservar memoria");
         finalizar_modulo();
         abort();
     }
