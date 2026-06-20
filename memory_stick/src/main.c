@@ -49,7 +49,10 @@ int main(int argc, char* argv[]) {
         abort();
     }
 
-    // TODO hay que tener un hilo escucha para los pedidos de kernel_memory
+    // Hilo de escucha de KERNEL_MEMORY
+    pthread_t hilo_escucha_km;
+    pthread_create(&hilo_escucha_km, NULL, (void*) escuchar_km, NULL);
+    pthread_detach(hilo_escucha_km);
 
     // Iniciar servidor para atender CPUs
     log_debug(logger, "Aguardando inicio de servidor");

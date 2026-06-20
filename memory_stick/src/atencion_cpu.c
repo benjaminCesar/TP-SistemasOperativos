@@ -30,13 +30,12 @@ void atender_cpu(int fd_cpu) {
                 ms_request_read* request = request_read_deserializar(paquete->buffer);
                 paquete_destroy(paquete);
 
-                usleep(config_ms.memory_delay * 1000);
-
                 char* datos = malloc(request->tamanio_a_leer_local);
 				pthread_mutex_lock(&mutex_memoria);
+                usleep(config_ms.memory_delay * 1000);
                 memcpy(datos, memoria + request->direccion_fisica_local, request->tamanio_a_leer_local);
-				pthread_mutex_unlock(&mutex_memoria);
                 log_info(logger, "## Lectura de %u bytes", request->tamanio_a_leer_local);
+				pthread_mutex_unlock(&mutex_memoria);
 
                 ms_response_read* response = response_read_create(datos, request->tamanio_a_leer_local);
                 t_buffer* buffer = response_read_serializar(response);
@@ -53,13 +52,11 @@ void atender_cpu(int fd_cpu) {
                 ms_request_write* request = request_write_deserializar(paquete->buffer);
                 paquete_destroy(paquete);
 
-                usleep(config_ms.memory_delay * 1000);
-
                 pthread_mutex_lock(&mutex_memoria);
+                usleep(config_ms.memory_delay * 1000);
                 memcpy(memoria + request->direccion_fisica_local, request->datos_a_escribir, request->tamanio_a_escribir_local);
-                pthread_mutex_unlock(&mutex_memoria);
-
                 log_info(logger, "## Escritura de %u bytes", request->tamanio_a_escribir_local);
+                pthread_mutex_unlock(&mutex_memoria);
 
                 ms_response_write* response = response_write_create(0);
                 t_buffer* buffer = response_write_serializar(response);
