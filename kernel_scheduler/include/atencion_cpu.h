@@ -4,8 +4,10 @@
 #include "globals.h"
 
 void atender_cpu(int fd_cpu);
-void encolar(t_cola_proc* cola, t_process* proceso);
-t_process* crear_proceso_nuevo(int pid, t_proc_prioridad prioridad);
-t_process* desencolar(t_cola_proc* cola);
+t_process* crear_proceso_nuevo(int pid, int prioridad, t_tipo_proc tipo);
+t_process* crear_proceso_hijo(t_process p_padre);
+void encolar(t_estado_proceso estado, t_process* proceso);
+void desencolar(t_estado_proceso cola, t_process* proceso);
+t_process* buscar_proceso(t_estado_proceso cola, int pid);
 
 #endif

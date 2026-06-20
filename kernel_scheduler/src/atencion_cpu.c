@@ -20,7 +20,7 @@ void atender_cpu(int fd_cpu) {
                 log_info(logger, "## Recibiendo SYSCALL de CPU-%d",fd_cpu); 
 				t_buffer* buffer = paquete_deserializar(paquete->buffer);
 				int pidProx = obtener_mayor_pid_todos_procesos() + 1;
-                t_process *nuevoP = crear_proceso_nuevo(pidProx,BAJA);
+                t_process *nuevoP = crear_proceso_nuevo(pidProx,0);
                 encolar(&cola_new, nuevoP); 
 				paquete_destroy(paquete);
                 free(nuevoP);
@@ -38,7 +38,7 @@ void atender_cpu(int fd_cpu) {
 		paquete_destroy(paquete);
 
         // TODO el como
-        planificarLargoPlazo(logger, &cola_new, &cola_ready);
+        planificarLargoPlazo();
 	}
 }
 
@@ -98,73 +98,55 @@ void planificarCortoPlazo(t_log *logger, char** planAlg, t_cola_proc* cola_ready
     }
 }
 
-// Se encargará de ingresar Procesos de NEW a READY
-void planificarLargoPlazo(t_log *logger, t_cola_proc* cola_new, t_cola_proc* cola_ready){
+// Controla que proceso pasar de NEW a READY/EXIT
+// bajo un criterio
+void planificarLargoPlazo(){
 
     log_debug(logger, "Moviendo procesos de NEW a READY...");  
 
-    while (cola_new->cantidad > 0) {  
-        t_process* proceso = desencolar(cola_new);  
-        proceso->estadoP = READY;  
-        encolar(cola_ready, proceso);  
-        log_debug("  PID %d (prioridad %d) → READY\n",  proceso->pid, proceso->prioridad);  
-    }  
+    t_list* procesos_new = dictionary_get(dic_planif_procesos, NEW);
+    
 }
 
-
-t_process* crear_proceso_nuevo(int pid, t_proc_prioridad prioridad) {  
+// solo nuevo proceso con parametros dados
+t_process* crear_proceso_nuevo(int pid, int prioridad, t_tipo_proc tipo) {  
     t_process* nuevo = (t_process*)malloc(sizeof(t_process));  
-    nuevo->pid = pid;  
+    nuevo->pid = pid;
+    nuevo->ppid = NULL;  // no va tener padre
     nuevo->prioridad = prioridad;  
-    nuevo->estadoP = NEW;  
+    nuevo->tipo = tipo;  
+    nuevo->index = NULL; // cuando se agrega a la lista se asigna
+    return nuevo;  
+}
+
+// crea uno nuevo en base al padre
+t_process* crear_proceso_hijo(t_process* p_padre) {  
+    t_process* nuevo = (t_process*)malloc(sizeof(t_process));  
+    nuevo->pid = NULL;
+    nuevo->ppid = p_padre->pid;
+    nuevo->prioridad = NULL;  
+    nuevo->tipo = p_padre->tipo;
+    nuevo->index = NULL; // cuando se agrega a la lista se asigna
     return nuevo;  
 }  
  
 
-// Encolar un proceso (llegada a la cola READY)  
-void encolar(t_cola_proc* cola, t_process* proceso) {  
-    Nodo* nuevo_nodo = (Nodo*)malloc(sizeof(Nodo));  
-    nuevo_nodo->proceso = proceso;  
-    nuevo_nodo->siguiente = NULL;  
-
-    if (cola->final == NULL) {  
-        cola->frente = nuevo_nodo;  
-        cola->final = nuevo_nodo;  
-    } else {  
-        cola->final->siguiente = nuevo_nodo;  
-        cola->final = nuevo_nodo;  
-    }  
-    cola->cantidad++;  
+// Agrega proceso a su lista por estado  
+void encolar(t_estado_proceso estado, t_process* proceso) {
+    t_list* procesos = dictionary_get(dic_planif_procesos, estado);
+    proceso->index = list_add(procesos, proceso);
 }  
 
-// Desencolar el proceso más antiguo  
-t_process* desencolar(t_cola_proc* cola) {  
-    if (cola->frente == NULL)  
-        return NULL;  
 
-    Nodo* nodo_eliminar = cola->frente;  
-    t_process* proceso = nodo_eliminar->proceso;  
-
-    cola->frente = cola->frente->siguiente;  
-    if (cola->frente == NULL)  
-        cola->final = NULL;  
-
-    free(nodo_eliminar);  
-    cola->cantidad--;  
-
-    return proceso;  
+// Desencolar el proceso de su lista
+void desencolar(t_estado_proceso estado, t_process* proceso) {  
+    t_list* procesos = dictionary_get(dic_planif_procesos, estado);
+    list_remove(procesos, proceso->index);
 } 
 
-// Obtener el primer proceso sin desencolarlo  
-t_process* peek(t_cola_proc* cola) {  
-    if (cola->frente == NULL)  
-        return NULL;  
-    return cola->frente->proceso;  
-}  
 
-
-// Mover procesos con prioridad ALTA de READY a EXEC  
-void pasar_ready_a_exec_prioridad_alta(t_log *logger, t_cola_proc* cola_ready, t_cola_proc* cola_exec) {  
+// Mover procesos con prioridad mayor de READY a EXEC  
+void pasar_ready_a_exec_prioridad_alta() {  
 
     // Cola temporal para procesos que NO son ALTA  
     t_cola_proc cola_temporal;  
