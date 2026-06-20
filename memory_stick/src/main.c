@@ -1,5 +1,6 @@
-#include "../include/globals.h"
+//#include "../include/globals.h"
 #include "../include/atencion_cpu.h"
+#include "../include/escuchar_km.h"
 
 void cargar_configuracion(char* path_config);
 void* atender_cliente(void* fd_conexion_ptr);
