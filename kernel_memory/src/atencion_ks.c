@@ -126,7 +126,7 @@ void atender_kernel_scheduler(int fd_ks) {
 				// Mock Check 2
 				paquete_destroy(paquete);
 				t_respuesta_espacio_libre* rel = malloc(sizeof(t_respuesta_espacio_libre));
-				rel->espacio_libre = tamanio_memoria_total;
+				rel->espacio_libre = espacio_libre_total();
 				buffer = respuesta_espacio_libre_serializar(rel);
 				respuesta_espacio_libre_destroy(rel);
 				resp = paquete_create(MEMORIA_OK, buffer);
@@ -134,17 +134,6 @@ void atender_kernel_scheduler(int fd_ks) {
 				paquete_destroy(resp);
 				break;
 			}
-
-            // case ESPACIO_LIBRE: {
-            //     paquete_destroy(paquete);
-            //     // Mock Check 2
-            //     buffer = buffer_create(sizeof(uint32_t));
-            //     buffer_add_uint32(buffer, tamanio_memoria_total);
-            //     resp = paquete_create(MEMORIA_OK, buffer);
-            //     paquete_send(resp, fd_ks);
-            //     paquete_destroy(resp);
-            //     break;
-            // }
 
             case CREAR_SEGMENTO: {
                 t_crear_segmento* cs = crear_segmento_deserializar(paquete->buffer);

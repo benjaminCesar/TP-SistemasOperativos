@@ -9,6 +9,7 @@ uint32_t espacio_libre_total() {
         t_list* tabla = proceso->contexto_ejecucion->tabla_segmentos;
         for (int j = 0; j < list_size(tabla); j++) {
             t_segmento* seg = list_get(tabla, j);
+            if (seg->suspendido) continue;          // Si el segmento está en swap, no ocupa memoria física
             ocupado += seg->limite;
         }
     }
