@@ -27,6 +27,8 @@ int main(int argc, char* argv[]) {
         finalizar_modulo();
         abort();
     }
+    // inicializamos el mutex de la lista de memory_sticks
+    pthread_mutex_init(&mutex_memory_sticks, NULL);
 
     //conectar a kernel_scheduler
     conectarse_a_kernel_scheduler();
@@ -218,6 +220,7 @@ void finalizar_modulo() {
     
     if (ks_cliente >= 0) liberar_conexion(ks_cliente);
     if (km_cliente >= 0) liberar_conexion(km_cliente);
+    pthread_mutex_destroy(&mutex_memory_sticks);
 
     if (logger != NULL) log_destroy(logger);   
     if (config != NULL) config_destroy(config);

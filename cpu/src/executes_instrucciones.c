@@ -316,6 +316,7 @@ uint32_t leer_en_ms(uint32_t pid, uint32_t direccion_fisica, uint32_t tamanio_a_
             continue; // Volvemos a intentar la lectura del memory stick
         }
         ms_response_read* response = response_read_deserializar(paquete_response->buffer);
+        if (response->tamanio_leido != bytes_a_leer_en_ms) log_warning(logger, "PID: %u - Inconsistencia en bytes leidos: %u != %u", pid, request->tamanio_a_leer_local, bytes_a_leer_en_ms);
         memcpy(dato_leido + offset, response->datos_leidos, bytes_a_leer_en_ms);
         paquete_destroy(paquete_response);
         response_read_destroy(response);
@@ -359,7 +360,7 @@ void escribir_en_ms(uint32_t pid, uint32_t direccion_fisica, uint32_t dato_a_esc
         log_debug(logger, "PID: %u - Acción: Escribir - Dato a escribir en MS: %s", pid, dato_a_escribir_en_ms);
 
         // Enviamos la solicitud de escritura al memory stick correspondiente a esa dirección física
-        ms_request_write* request = request_write_create(offset_en_ms, dato_a_escribir_en_ms);
+        ms_request_write* request = request_write_create(offset_en_ms, bytes_a_escribir_en_ms, dato_a_escribir_en_ms);
         t_buffer* buffer_request = request_write_serializar(request);
         t_paquete* paquete_request = paquete_create(MS_REQUEST_ESCRITURA, buffer_request);
         paquete_send(paquete_request, ms_entry_socket);
