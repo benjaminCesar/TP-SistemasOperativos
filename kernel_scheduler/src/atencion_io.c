@@ -14,7 +14,7 @@ void atender_io(int fd_io) {
 				t_list* p_list = paquete_deserializar(paquete->buffer);
 
 				int pid = 0;
-				cambiar_exec_a_block_por_pid(pid,&cola_exec);
+				cambiar_exec_a_block_por_pid(pid);
 
 				break;
 
@@ -30,31 +30,14 @@ void atender_io(int fd_io) {
 }
 
 
-// de EXEC a BLOCK
-// Recorre la cola sin desencolar y modifica el estado si encuentra el PID
-void cambiar_exec_a_block_por_pid(int pid_buscado, t_cola_proc* cola_exec) {
-    if (cola_exec->frente == NULL) {
-        log_debug(logger, "La cola EXEC está vacía.");
-        return;
-    }
+// pasa de EXEC a BLOCK
+void cambiar_exec_a_block_por_pid(int pid_buscado) {
 
-    Nodo* actual = cola_exec->frente;
+    t_process* execProc = obtener_por_pid(EXEC, pid_buscado);
+    log_debug("Quitando proceso de EXEC, pid: %d",execProc->pid);
+    list_remove(execProc, execProc->index);
 
-    while (actual != NULL) {
-        if (actual->proceso->pid == pid_buscado) {
-            if (actual->proceso->estadoP != EXEC) {
-                log_debug(logger, "  PID %d no está en EXEC (estado actual: %d).\n", pid_buscado, actual->proceso->estadoP);
-                return false;
-            }
-
-            // Cambiar estado
-            actual->proceso->estadoP = BLOCK;
-			log_debug(logger, "  PID %d se paso a: %d", pid_buscado, actual->proceso->estadoP);
-            return true;
-        }
-        actual = actual->siguiente;
-    }
-
-    log_debug(logger, "  PID %d no encontrado en EXEC.\n", pid_buscado);
-    return false;
+    log_debug("Pasando proceso a BLOCK, pid: %d",execProc->pid);
+    t_list* procesos = (t_list*) dictionary_get(dic_planif_procesos, estado_a_string(BLOCK));
+    execProc->index = list_add(procesos, execProc);
 }

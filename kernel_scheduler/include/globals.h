@@ -52,8 +52,8 @@ typedef enum {
 } t_estado_proceso;
 
 typedef enum {
-  IO, // se atienden por FIFO
-  CPU
+  p_IO, // se atienden por FIFO
+  p_CPU
 } t_tipo_proc;
 
 
@@ -66,14 +66,16 @@ typedef struct {
     int index; // posicion en la lista
 } t_process;
 
-
-
-
+// para asignar los pids
+static int next_pid = 0;
 
 
 void init_planificacion(); 
 int obtener_mayor_pid_todos_procesos();
-int obtener_mayor_pid_de(t_cola_proc* cola_proc);
-
+int obtener_mayor_pid(t_estado_proceso tipoCola);
+t_process* obtener_mayor_prioridad(t_estado_proceso tipoCola);
+void finalizar_por_corrupcion();
+char* estado_a_string(t_estado_proceso estado);
+t_process* obtener_por_pid(t_estado_proceso tipoCola, int pid_buscado);
 
 #endif

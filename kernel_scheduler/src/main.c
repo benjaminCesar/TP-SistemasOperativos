@@ -176,8 +176,6 @@ void initColas(t_log *logger){
 // proceso 0
 void crear_proc_inicial(){
 	log_debug(logger, "creando proceso inicial");
-	t_process *iniP = crear_proceso_nuevo(0, 0, CPU);
-
-    
-    encolar(&cola_new, iniP); 
+	t_process *iniP = crear_proceso_nuevo(0, INT_MAX, CPU);
+    encolar(NEW, iniP); 
 }
