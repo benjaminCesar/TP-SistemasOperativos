@@ -1,5 +1,6 @@
-#include "../include/globals.h"
+//#include "../include/globals.h"
 #include "../include/atencion_cpu.h"
+#include "../include/escuchar_km.h"
 
 void cargar_configuracion(char* path_config);
 void* atender_cliente(void* fd_conexion_ptr);
@@ -21,17 +22,40 @@ int main(int argc, char* argv[]) {
         abort();
     }
 
-    ms_tamanio = atoi(argv[2]);
+    ms_tamanio = (uint32_t)atoi(argv[2]);
     log_debug(logger, "Tamaño de Memory Stick: %d", ms_tamanio);
 
-    // TODO reservar memoria con malloc(ms_tamanio)
+    // reservamos la memoria del memory_stick
+    memoria = malloc(ms_tamanio);
+    if (memoria == NULL) {
+        log_error(logger, "No se pudo reservar memoria");
+        finalizar_modulo();
+        abort();
+    }
+    // inicializamos su mutex
+    pthread_mutex_init(&mutex_memoria, NULL);
 
     conectarse_a_kernel_memory();
     log_info(logger, "## Conectado a Kernel Memory");
-    // TODO enviar ms_tamanio a KERNEL_MEMORY
+    // enviamos ms_tamanio a KERNEL_MEMORY
+    t_registrar_stick* registrar_stick = registrar_stick_create(ms_tamanio);
+    t_buffer* buffer = registrar_stick_serializar(registrar_stick);
+    t_paquete* p_registrar_stick = paquete_create(REGISTRAR_STICK, buffer);
+    int err = paquete_send(p_registrar_stick, km_cliente);
+    paquete_destroy(p_registrar_stick);
+    registrar_stick_destroy(registrar_stick);
+    if (err <= 0) {
+        log_error(logger, "Hubo un cierre inseperado de la conexion con KERNEL_MEMORY");
+        finalizar_modulo();
+        abort();
+    }
 
-    // TODO hay que tener un hilo escucha para los pedidos de kernel_memory
+    // Hilo de escucha de KERNEL_MEMORY
+    pthread_t hilo_escucha_km;
+    pthread_create(&hilo_escucha_km, NULL, (void*) escuchar_km, NULL);
+    pthread_detach(hilo_escucha_km);
 
+    // Iniciar servidor para atender CPUs
     log_debug(logger, "Aguardando inicio de servidor");
     do {
         fd_escucha = iniciar_servidor(config_ms.puerto_escucha, logger);
@@ -47,7 +71,6 @@ int main(int argc, char* argv[]) {
         pthread_detach(thread);
     }
 
-    close(fd_escucha);
     finalizar_modulo();
     return 0;
 }
@@ -62,6 +85,7 @@ void cargar_configuracion(char* path_config) {
     config_ms.log_level      = config_get_string_value(config, "LOG_LEVEL");
     config_ms.memory_delay   = config_get_int_value(config, "MEMORY_DELAY");
     
+    config_ms.ip_escucha     = config_get_string_value(config, "IP_ESCUCHA");
     config_ms.puerto_escucha = config_get_string_value(config, "PUERTO_ESCUCHA");
     config_ms.ip_km          = config_get_string_value(config, "IP_KM");
     config_ms.puerto_km      = config_get_string_value(config, "PUERTO_KM");
@@ -143,7 +167,12 @@ void conectarse_a_kernel_memory() {
 }
 
 void finalizar_modulo() {
-    config_destroy(config);
+    if (memoria != NULL) free(memoria);
 
-    log_destroy(logger);
+    if (km_cliente >= 0) liberar_conexion(km_cliente);
+    if (fd_escucha >= 0) liberar_conexion(fd_escucha);
+    pthread_mutex_destroy(&mutex_memoria);
+
+    if (logger != NULL) log_destroy(logger);
+    if (config != NULL) config_destroy(config);
 }
