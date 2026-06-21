@@ -22,6 +22,12 @@ int main(int argc, char* argv[]) {
         abort();
     }
 
+    lista_cpus    = inicializarListaYSemaforo();
+    lista_procesos = inicializarListaYSemaforo();
+    lista_sticks  = inicializarListaYSemaforo();
+    pthread_mutex_init(&mutex_fd_swap, NULL);
+    pthread_mutex_init(&mutex_swap_bloques, NULL);
+
     log_debug(logger, "Aguardando inicio de servidor");
     do {
         fd_escucha = iniciar_servidor(config_km.puerto_escucha, logger);
@@ -84,7 +90,14 @@ void* atender_cliente(void* fd_conexion_ptr) {
             break;
         
         case SWAP:
-            atender_swap(fd_conexion);
+            /*
+            * Si el registro fue exitoso, la conexión queda almacenada
+            * en fd_swap y no debe cerrarse al finalizar este hilo.
+            */
+            if (atender_swap(fd_conexion)) {
+                return NULL;
+            }
+
             break;
         
         case CPU:
@@ -92,7 +105,14 @@ void* atender_cliente(void* fd_conexion_ptr) {
             break;
 
         case MEMORY_STICK:
-            atender_memory_stick(fd_conexion);
+            /*
+            * Si el registro fue exitoso, la conexión queda almacenada
+            * y no debe cerrarse al finalizar este hilo.
+            */
+            if (atender_memory_stick(fd_conexion)) {
+                return NULL;
+            }
+
             break;
 
         default:
@@ -111,4 +131,7 @@ void finalizar_modulo() {
     
     log_destroy(logger);
     config_destroy(config);
+    destruirListaYSemaforo(lista_cpus);
+    destruirListaYSemaforo(lista_procesos);
+    destruirListaYSemaforo(lista_sticks);
 }

@@ -16,49 +16,105 @@ void atender_kernel_scheduler(int fd_ks) {
             
             case INICIAR_PROCESO: {
                 t_iniciar_proceso* ip = iniciar_proceso_deserializar(paquete->buffer);
+                uint32_t pid = ip->pid;
+                char* path = ip->path;
+                iniciar_proceso_destroy(ip);
                 paquete_destroy(paquete);
 
-                char* path_completo = string_from_format("%s/%s", config_km.scripts_basepath, ip->path);
-                crear_proceso(ip->pid, path_completo);
+                char* path_completo = string_from_format("%s/%s", config_km.scripts_basepath, path);
+                crear_proceso(pid, path_completo);
                 free(path_completo);
-                iniciar_proceso_destroy(ip);
 
                 // buffer = buffer_create(0);
                 // if (resultado == 0) {
                 //     resp = paquete_create(MEMORIA_OK, buffer);
-                //     paquete_send(resp, fd_ks);
                 //     log_info(logger, "## PID: %u - Proceso Creado", ip->pid);
                 // } else {
                 //     resp = paquete_create(MEMORIA_ERROR, buffer);
-                //     paquete_send(resp, fd_ks);
                 //     log_error(logger, "## PID: %u - Proceso no ha podido crearse", ip->pid);
                 // }
-                paquete_destroy(resp);
+                //     paquete_send(resp, fd_ks);
+                //paquete_destroy(resp);
                 break;
             }
 
             case LEER_MEMORIA: {
-                t_operacion_memoria* op = operacion_memoria_deserializar(paquete->buffer);
+                t_operacion_memoria* op = operacion_memoria_lectura_deserializar(paquete->buffer);
                 paquete_destroy(paquete);
 
-                log_info(logger, "## PID: %u - Lectura - Dir. Física: %u - Tamaño: %u", op->pid, op->dir_logica, op->tamanio);
+                uint32_t pid = op->pid;
+                uint32_t dir_logica = op->dir_logica;
+                uint32_t tamanio = op->tamanio;
+                uint32_t dir_fisica;
                 operacion_memoria_destroy(op);
-                // TODO Check 3
-                buffer = buffer_create(0);
+
+                int resultado = mmu_traducir(pid, dir_logica, tamanio, &dir_fisica);
+
+                if (resultado == -2) {
+                    buffer = buffer_create(0);
+                    resp = paquete_create(SEGMENTATION_FAULT, buffer);
+                    paquete_send(resp, fd_ks);
+                    paquete_destroy(resp);
+                    break;
+                } else if (resultado == -1) {
+                    buffer = buffer_create(0);
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    paquete_send(resp, fd_ks);
+                    paquete_destroy(resp);
+                    break;
+                }
+
+                log_info(logger, "## PID: %u - Lectura - Dir. Física: %u - Tamaño: %u", pid, dir_fisica, tamanio);
+
+                // Leer del stick
+                void* datos = leer_de_stick(dir_fisica, tamanio);
+
+                // Responder al Scheduler con los datos
+                buffer = buffer_create(tamanio);
+                buffer_add(buffer, datos, tamanio);
                 resp = paquete_create(MEMORIA_OK, buffer);
                 paquete_send(resp, fd_ks);
                 paquete_destroy(resp);
+                free(datos);
                 break;
             }
 
             case ESCRIBIR_MEMORIA: {
-                t_operacion_memoria* op = operacion_memoria_deserializar(paquete->buffer);
+                t_operacion_memoria* op = operacion_memoria_escritura_deserializar(paquete->buffer);
                 paquete_destroy(paquete);
 
-                log_info(logger, "## PID: %u - Escritura - Dir. Física: %u - Tamaño: %u",
-                         op->pid, op->dir_logica, op->tamanio);
+                uint32_t pid = op->pid;
+                uint32_t dir_logica = op->dir_logica;
+                uint32_t tamanio = op->tamanio;
+                void* datos = malloc(tamanio);
+                memcpy(datos, op->datos, tamanio);
+                uint32_t dir_fisica;
                 operacion_memoria_destroy(op);
-                // TODO Check 3
+
+                int resultado = mmu_traducir(pid, dir_logica, tamanio, &dir_fisica);
+
+                if (resultado == -2) {
+                    free(datos);
+                    buffer = buffer_create(0);
+                    resp = paquete_create(SEGMENTATION_FAULT, buffer);
+                    paquete_send(resp, fd_ks);
+                    paquete_destroy(resp);
+                    break;
+                } else if (resultado == -1) {
+                    free(datos);
+                    buffer = buffer_create(0);
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    paquete_send(resp, fd_ks);
+                    paquete_destroy(resp);
+                    break;
+                } 
+
+                log_info(logger, "## PID: %u - Escritura - Dir. Física: %u - Tamaño: %u", pid, dir_fisica, tamanio);
+                
+                escribir_en_stick(dir_fisica, tamanio, datos);
+                free(datos);
+
+                // Responder al scheduler que se escribieron los datos
                 buffer = buffer_create(0);
                 resp = paquete_create(MEMORIA_OK, buffer);
                 paquete_send(resp, fd_ks);
@@ -66,49 +122,134 @@ void atender_kernel_scheduler(int fd_ks) {
                 break;
             }
 
-            case ESPACIO_LIBRE: {
+			case ESPACIO_LIBRE: { 
+				// Mock Check 2
+				paquete_destroy(paquete);
+				t_respuesta_espacio_libre* rel = malloc(sizeof(t_respuesta_espacio_libre));
+				rel->espacio_libre = espacio_libre_total();
+				buffer = respuesta_espacio_libre_serializar(rel);
+				respuesta_espacio_libre_destroy(rel);
+				resp = paquete_create(MEMORIA_OK, buffer);
+				paquete_send(resp, fd_ks);
+				paquete_destroy(resp);
+				break;
+			}
+
+            case CREAR_SEGMENTO: {
+                t_crear_segmento* cs = crear_segmento_deserializar(paquete->buffer);
+                uint32_t pid = cs->pid;
+                uint32_t id_segmento = cs->id_segmento;
+                uint32_t tamanio = cs->tamanio;
+                crear_segmento_destroy(cs);
                 paquete_destroy(paquete);
-                // Mock Check 2
-                buffer = buffer_create(sizeof(uint32_t));
-                buffer_add_uint32(buffer, tamanio_memoria_total);
+
+                buffer = buffer_create(0);
+                if (espacio_libre_total() < tamanio) {
+                    // No hay espacio total suficiente
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    paquete_send(resp, fd_ks);
+                    paquete_destroy(resp);
+                    break;
+                }
+
+                uint32_t base_encontrada;
+                if (!buscar_hueco_para_tamanio(tamanio, &base_encontrada)) {
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    paquete_send(resp, fd_ks);
+                    paquete_destroy(resp);
+                    break;
+                }
+
+                // Crear segmento con la base del hueco
+                crear_segmento_en(pid, id_segmento, tamanio, base_encontrada);
+
                 resp = paquete_create(MEMORIA_OK, buffer);
                 paquete_send(resp, fd_ks);
                 paquete_destroy(resp);
                 break;
             }
 
-            // case CREAR_SEGMENTO: {
-            //     t_crear_segmento* cs = crear_segmento_deserializar(paquete->buffer);
-            //     paquete_destroy(paquete);
+            case ELIMINAR_SEGMENTO: {
+                t_eliminar_segmento* es = eliminar_segmento_deserializar(paquete->buffer);
+                uint32_t pid = es->pid;
+                uint32_t id_segmento = es->id_segmento;
+                eliminar_segmento_destroy(es);
+                paquete_destroy(paquete);
 
-            //     // TODO Check 3
-            //     crear_segmento_destroy(cs);
-            //     buffer = buffer_create(0);
-            //     resp = paquete_create(MEMORIA_OK, buffer);
-            //     paquete_send(resp, fd_ks);
-            //     paquete_destroy(resp);
-            //     break;
-            // }
+                int resultado = eliminar_segmento(pid, id_segmento);
 
-            // case FINALIZAR_PROCESO: {
-            //     t_finalizar_proceso* fp = finalizar_proceso_deserializar(paquete->buffer);
-            //     paquete_destroy(paquete);
+                buffer = buffer_create(0);
+                if(resultado == 0){
+                    resp = paquete_create(MEMORIA_OK, buffer);
+                    log_info(logger, "## PID: %u - Segmento: %u eliminado", pid, id_segmento);
+                } else {
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    log_info(logger, "## PID: %u - Segmento: %u no ha podido eliminarse", pid, id_segmento);
+                }   
+                paquete_send(resp, fd_ks);
+                paquete_destroy(resp);
+                break;
+            }
 
-            //     buffer = buffer_create(0);
-            //     resultado = finalizar_proceso(fp->pid);
-            //     if (resultado == 0) {
-            //         resp = paquete_create(MEMORIA_OK, buffer);
-            //         paquete_send(resp, fd_ks);
-            //         log_info(logger, "## PID: %u - Proceso Finalizado", fp->pid);
-            //     } else {
-            //         resp = paquete_create(MEMORIA_ERROR, buffer);
-            //         paquete_send(resp, fd_ks);
-            //         log_error(logger, "## PID: %u - Proceso no ha podido finalizarse", fp->pid);
-            //     }
-            //     finalizar_proceso_destroy(fp);
-            //     paquete_destroy(resp);
-            //     break;
-            // }
+            case SUSPENDER_PROCESO: {
+                uint32_t pid = buffer_read_uint32(paquete->buffer);
+                paquete_destroy(paquete);
+
+                log_info(logger, "## Suspendiendo proceso PID: %u", pid);
+                int resultado = suspender_proceso(pid);
+
+                 buffer = buffer_create(0);
+                if(resultado == 0){
+                    resp = paquete_create(MEMORIA_OK, buffer);
+                    log_info(logger, "## PID: %u - Proceso suspendido", pid);
+                } else {
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    log_info(logger, "## PID: %u - Proceso no ha podido suspenderse", pid);
+                }   
+                paquete_send(resp, fd_ks);
+                paquete_destroy(resp);
+                break;
+            }
+
+            case DESSUSPENDER_PROCESO: {
+                uint32_t pid = buffer_read_uint32(paquete->buffer);
+                paquete_destroy(paquete);;
+
+                log_info(logger, "## Des-suspendiendo proceso PID: %u", pid);
+                int resultado = dessuspender_proceso(pid);
+
+                 buffer = buffer_create(0);
+                if(resultado == 0){
+                    resp = paquete_create(MEMORIA_OK, buffer);
+                    log_info(logger, "## PID: %u - Proceso des-suspendido", pid);
+                } else {
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    log_info(logger, "## PID: %u - Proceso no ha podido des-suspenderse", pid);
+                }   
+                paquete_send(resp, fd_ks);
+                paquete_destroy(resp);
+                break;
+            }
+
+            case FINALIZAR_PROCESO: {
+                t_finalizar_proceso* fp = finalizar_proceso_deserializar(paquete->buffer);
+                uint32_t pid = fp->pid;
+                finalizar_proceso_destroy(fp);
+                paquete_destroy(paquete);
+
+                //buffer = buffer_create(0);
+                finalizar_proceso(pid);
+                // if (resultado == 0) {
+                //     resp = paquete_create(MEMORIA_OK, buffer);
+                //     log_info(logger, "## PID: %u - Proceso Finalizado", pid);
+                // } else {
+                //     resp = paquete_create(MEMORIA_ERROR, buffer);
+                //     log_error(logger, "## PID: %u - Proceso no ha podido finalizarse", pid);
+                // }
+                //     paquete_send(resp, fd_ks);
+                //paquete_destroy(resp);
+                break;
+            }
 
             default:
                 log_warning(logger, "[MEMORIA-KERNEL] Operación desconocida: %d", paquete->codigo_operacion);

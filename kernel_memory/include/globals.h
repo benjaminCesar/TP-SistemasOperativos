@@ -24,10 +24,13 @@
 #include <tads/peticion_contexto.h>
 #include <tads/contexto_ejecucion.h>
 #include <tads/instruccion_a_interpretar.h>
+#include <tads/notificacion_stick.h>
 
 // Comunicacion con MS
+#include <tads/operaciones_km_ms.h>
 
 // Comunicacion con SWAP
+#include <tads/operaciones_km_swap.h>
 
 extern int variable_global;
 
@@ -42,12 +45,17 @@ typedef struct {
     char* puerto_escucha;
 } t_km_config;
 
+typedef struct {
+    int fd;
+    int id;
+} t_cpu;
 
 typedef struct {
     int fd;
     uint32_t tamanio;
     int id;
-}t_memory_stick;
+    pthread_mutex_t mutex_fd;
+} t_memory_stick;
 
 typedef struct {
     char* path_instrucciones;
@@ -55,12 +63,17 @@ typedef struct {
     t_contexto_ejecucion* contexto_ejecucion;
 } t_proceso;
 
+typedef struct {
+    uint32_t base;
+    uint32_t tamanio;
+} t_hueco;
+
 /* Estructura para lista segura */
  typedef struct 
 {
     t_list* lista; 
     pthread_mutex_t mutex;
-}t_lista;
+} t_lista;
 
 // Conexiones
 extern int fd_escucha;
@@ -73,11 +86,16 @@ extern t_log* logger;
 extern t_config* config;
 
 extern t_lista* lista_cpus;
-extern t_lista* lista_sticks;
 extern t_lista* lista_procesos;
+extern t_lista* lista_sticks;
 
-extern int swap_block_size;
-extern int swap_tam_total;
+extern pthread_mutex_t mutex_fd_swap;         // serializa send+recv sobre fd_swap
+extern uint32_t swap_block_size;
+extern uint32_t swap_tam_total;
+extern uint32_t swap_cant_bloques;     // swap_tam_total / swap_block_size
+extern bool* swap_bloques_libres;      // bitmap(array de bools, índice = número de bloque): true -> bloque libre
+extern pthread_mutex_t mutex_swap_bloques;    // protege el bitmap
+
 extern uint32_t tamanio_memoria_total; // Contador global de bytes disponibles
 
 #endif
