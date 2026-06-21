@@ -5,7 +5,15 @@
 void* atender_cliente(void* fd_conexion_ptr);
 
 /*
-MODULO: KERNEL_SCHEDULER
+    TODO:
+
+    - mediano plazo
+    - corto plzo
+    - largo plazo
+    - syscall
+    - mutex 
+
+    MODULO: KERNEL_SCHEDULER
 	SERVIDOR DE: CPUs, IOs
 	CLIENTE DE: KERNEL_MEMORY
 */
@@ -19,8 +27,11 @@ int main(int argc, char* argv[]) {
         abort();
     }
 
+    // Path al Proceso Inicial, el cual será el PID 0 del sistema, 
+    // que siempre tendrá prioridad máxima, y a partir del cual se crearán los demás Procesos.
     char* path_inicial = argv[2];
-    
+    log_info(logger, "## Proceso inicial path: %s",path_inicial);
+
     conectarse_a_kernel_memory();
     log_info(logger, "## Conectado a Kernel Memory");
 	
@@ -128,8 +139,7 @@ void* atender_cliente(void* fd_conexion_ptr) {
 	    handshake_destroy(handshake);
         paquete_destroy(paquete);
 
-        switch (codigo_modulo) 
-        {
+        switch (codigo_modulo) {
         case CPU:
             atender_cpu(fd_conexion);
             break;
@@ -160,13 +170,14 @@ void finalizar_modulo() {
 
 void initColas(t_log *logger){
     log_debug(logger, "inicializando colas de procesos");
-    init_cola(&cola_new);  
-    init_cola(&cola_ready);  
-    init_cola(&cola_exec); 
+    init_planificacion();
 }
 
-void crear_proc_inicial(t_log *logger){
-	log_debug(logger, "crando proceso inicial");
-	t_process *iniP = crear_proceso_nuevo(0, ALTA);
+// proceso 0
+void crear_proc_inicial(){
+	log_debug(logger, "creando proceso inicial");
+	t_process *iniP = crear_proceso_nuevo(0, 0, CPU);
+
+    
     encolar(&cola_new, iniP); 
 }

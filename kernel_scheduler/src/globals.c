@@ -8,11 +8,32 @@ int km_cliente = 0;
 int fd_escucha = 0;
 
 
-// Inicializar cola
-void init_cola(t_cola_proc* cola) {  
-    cola->frente = NULL;  
-    cola->final = NULL;  
-    cola->cantidad = 0;
+// Inicializar colas y diccionario para manejar los 7 estados y demas...
+void init_planificacion() {  
+
+    log_debug(logger,"...iniciando planificacion...");
+    dic_planif_procesos = dictionary_create();	
+
+    t_list* newList = list_create();
+    dictionary_put(	dic_planif_procesos, NEW, newList);
+
+    t_list* ready = list_create();
+    dictionary_put(	dic_planif_procesos, READY, ready); 
+
+    t_list* readySus = list_create();
+    dictionary_put(	dic_planif_procesos, READY_SUSP, readySus); 
+
+    t_list* execs = list_create();
+    dictionary_put(	dic_planif_procesos, EXEC, execs); 
+
+    t_list* blocked = list_create();
+    dictionary_put(	dic_planif_procesos, BLOCK, blocked);
+
+    t_list* blockedSus = list_create();
+    dictionary_put(	dic_planif_procesos, BLOCK_SUSP, blockedSus);
+
+    t_list* finished = list_create();
+    dictionary_put(	dic_planif_procesos, EXIT, finished);
 } 
 
 int obtener_mayor_pid_todos_procesos(){

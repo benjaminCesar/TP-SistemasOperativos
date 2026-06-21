@@ -10,6 +10,7 @@
 #include <commons/string.h>
 #include <commons/config.h>
 #include <commons/log.h>
+#include <commons/collections/dictionary.h>
 #include <commons/collections/list.h>
 
 #include <utils/hello.h>
@@ -38,42 +39,39 @@ extern t_config* config;
 extern int km_cliente;
 extern int fd_escucha;
 
+extern t_dictionary* dic_planif_procesos;
+
 typedef enum {
   NEW,
   READY,
-  SUSP_READY, //
+  READY_SUSP, //
+  EXEC,
   BLOCK,
-  SUSP_BLOCK, // 
-  EXEC
+  BLOCK_SUSP, // 
+  EXIT
 } t_estado_proceso;
 
 typedef enum {
-  ALTA, MEDIA, BAJA
-} t_proc_prioridad;
+  IO, // se atienden por FIFO
+  CPU
+} t_tipo_proc;
+
+
+// diseño del proceso
 typedef struct {
-    int pid;
-    t_proc_prioridad prioridad;
-    t_estado_proceso estadoP;
+    int pid; // lo recibo de cpu
+    int ppid; // si lo tiene entonces es hijo
+    int prioridad; // de 0 .... 999, mas alto mas prioritario
+    t_tipo_proc tipo;
+    int index; // posicion en la lista
 } t_process;
 
-// Nodo de la cola FIFO  
-typedef struct Nodo {  
-    t_process* proceso;  
-    struct Nodo* siguiente;  
-} Nodo;  
-
-// Cola FIFO  
-typedef struct {  
-    Nodo* frente;  
-    Nodo* final;  
-    int cantidad;  
-} t_cola_proc;  
 
 
-t_cola_proc cola_new, cola_ready, cola_exec; 
 
 
-void init_cola(t_cola_proc* cola); 
+
+void init_planificacion(); 
 int obtener_mayor_pid_todos_procesos();
 int obtener_mayor_pid_de(t_cola_proc* cola_proc);
 
