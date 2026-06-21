@@ -3,6 +3,6 @@
 
 #include "gestion_memoria.h"
 
-void atender_memory_stick(int fd_ms);
+bool atender_memory_stick(int fd_ms);
 
 #endif
