@@ -20,6 +20,15 @@ int main(int argc, char* argv[]) {
 
     cargar_configuracion(argv[1]);
     iniciar_logger();
+    memory_sticks = list_create();
+    if (memory_sticks == NULL) {
+        log_debug(logger, "Error al crear la lista de memory sticks");
+
+        finalizar_modulo();
+        abort();
+    }
+    // inicializamos el mutex de la lista de memory_sticks
+    pthread_mutex_init(&mutex_memory_sticks, NULL);
 
     //conectar a kernel_scheduler
     conectarse_a_kernel_scheduler();
@@ -38,6 +47,13 @@ int main(int argc, char* argv[]) {
     err = send(km_cliente, &cpu_id, sizeof(cpu_id), 0); // Se envia CPU Id a KERNEL_SCHEDULER
     if (err <= 0) {
         log_debug(logger, "Error al enviar CPU ID a KERNEL_MEMORY");
+
+        finalizar_modulo();
+        abort();
+    }
+    err = recv(km_cliente, &tam_max_segmento, sizeof(int), MSG_WAITALL);
+    if (err <= 0) {
+        log_debug(logger, "Error al recibir tamaño maximo de segmento desde KERNEL_MEMORY");
 
         finalizar_modulo();
         abort();
@@ -100,10 +116,6 @@ void cargar_configuracion(char* path_config) {
     config_cpu.puerto_km = config_get_string_value(config, "PUERTO_KM");
     config_cpu.ip_ks     = config_get_string_value(config, "IP_KS");
     config_cpu.puerto_ks = config_get_string_value(config, "PUERTO_KS");
-    // TODO Si existe mas de un memory_stick, cada uno debe tener su propio puerto y su propia ip?
-    // El cpu como reconoce esos puertos y esas ip?
-    config_cpu.ip_ms     = config_get_string_value(config, "IP_MS");
-    config_cpu.puerto_ms = config_get_string_value(config, "PUERTO_MS");
 }
 
 void iniciar_logger() {
@@ -204,10 +216,11 @@ void solicitar_contexto_ejecucion() {
 
 void finalizar_modulo() {
     if (cpu_estado != NULL) estado_cpu_destroy(cpu_estado);
+    if (memory_sticks != NULL) list_destroy_and_destroy_elements(memory_sticks, memory_stick_entry_destroy); // memory_stick_entry_destroy libera la conexion con el memory_stick
     
     if (ks_cliente >= 0) liberar_conexion(ks_cliente);
     if (km_cliente >= 0) liberar_conexion(km_cliente);
-    // TODO liberar conexion con memory_stick(s) 
+    pthread_mutex_destroy(&mutex_memory_sticks);
 
     if (logger != NULL) log_destroy(logger);   
     if (config != NULL) config_destroy(config);

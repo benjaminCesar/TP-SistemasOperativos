@@ -4,19 +4,36 @@ void atender_cpu(int fd_cpu) {
 	uint8_t respuesta = 1;
 	send(fd_cpu, &respuesta, sizeof(uint8_t), 0);
 
-	// TODO recibir ID CPU
-    int cpu_id;
-    recv(fd_cpu, &cpu_id, sizeof(int), MSG_WAITALL);
-	log_info(logger, "## CPU <ID CPU> Conectada"); 
+	// Esperar segundo paquete con el ID
+    t_paquete* paquete = paquete_recv(fd_cpu);
+    if (paquete == NULL) return;
 
-    // TODO agregar CPU a la lista de CPUs conectadas(mutex)
+    if (paquete->codigo_operacion != REGISTRAR_CPU) {
+        log_error(logger, "CPU mandó código inesperado: %d", paquete->codigo_operacion);
+        paquete_destroy(paquete);
+        return;
+    }
 
-    // TODO notificar a la CPU los memory_sticks conectados
+    int cpu_id = buffer_read_uint32(paquete->buffer);
+    paquete_destroy(paquete);
+
+    log_info(logger, "## CPU %d Conectada", cpu_id);
+
+    t_cpu* cpu = malloc(sizeof(t_cpu));
+    cpu->fd = fd_cpu;
+    cpu->id = cpu_id;
+    agregar_a_lista(lista_cpus, cpu);
 
 	// Ciclo escucha
 	while(1) {
 		t_paquete* paquete = paquete_recv(fd_cpu);
-		if(paquete == NULL) break;
+        if (paquete == NULL) {
+            // CPU desconectada — sacarla de lista_cpus
+            int posicion = buscar_posicion_cpu_por_fd(fd_cpu);
+            t_cpu* cpu = sacar_de_lista(lista_cpus, posicion);
+            free(cpu);
+            break;
+        }
         
         uint32_t pid, PC = 0;
         t_proceso* proceso = NULL;
@@ -51,6 +68,10 @@ void atender_cpu(int fd_cpu) {
                 // }
 
                 log_info(logger, "## PID: %u - Obtener instrucción: %u - Instrucción: %s", pid, PC, instruccion);
+
+                // Delay antes de responder 
+                usleep(config_km.instrucion_delay * 1000);
+                
                 t_instruccion_a_interpretar* respuesta_instruccion = instruccion_a_interpretar_create(instruccion);
                 buffer = instruccion_a_interpretar_serializar(respuesta_instruccion); 
                 t_paquete* paquete_respuesta_instruccion = paquete_create(INSTRUCCION_A_INTERPRETAR, buffer);

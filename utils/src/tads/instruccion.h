@@ -33,6 +33,7 @@ typedef struct {
     t_codigo_instruccion codigo_instruccion;
     t_list* argumentos;
     bool es_syscall;
+    bool requiere_traduccion; // indica si la instruccion necesita traduccion de direccion logica a fisica
 } t_instruccion;
 
 t_instruccion* instruccion_create(uint32_t pid, t_codigo_instruccion codigo, t_list* argumentos);

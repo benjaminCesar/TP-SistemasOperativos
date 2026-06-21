@@ -38,7 +38,7 @@ void* escuchar_km() {
 
                 pthread_mutex_lock(&cpu_estado->mutex);
                 if (cpu_estado->instruccion_pendiente != NULL) {
-                    log_error(logger, "PID: %d - Llegó una nueva instrucción a interpretar mientras había otra pendiente. Se sobreescribe la instrucción pendiente.", cpu_estado->pid_actual);
+                    log_error(logger, "PID: %u - Llegó una nueva instrucción a interpretar mientras había otra pendiente. Se sobreescribe la instrucción pendiente.", cpu_estado->pid_actual);
                     instruccion_a_interpretar_destroy(cpu_estado->instruccion_pendiente);
                 }
                 cpu_estado->instruccion_pendiente = instruccion_a_interpretar_create(instruccion->instruccion); // Creamos una nueva instruccion a interpretar para guardarla en el estado de la CPU. Luego la destruimos a esta instruccion deserializada
@@ -49,16 +49,23 @@ void* escuchar_km() {
                 instruccion_a_interpretar_destroy(instruccion);
                 break;
 
-            /*
             case MEMORY_STICK_ALTA:
                 log_debug(logger, "Mensaje recibido de KERNEL_MEMORY con codigo de operacion MEMORY_STICK_ALTA");
-                // TODO deserializar la informacion del memory stick y guardarla en la estructura de datos del modulo CPU correspondiente
+                t_memory_stick_alta* ms_alta = memory_stick_alta_deserializar(paquete->buffer);
+
+                int ms_cliente_nuevo = conectarse_a_memory_stick(ms_alta->ip, ms_alta->puerto);
+                if (ms_cliente_nuevo < 0) {
+                    // TODO manejar error de conexion a memory stick
+                } else {
+                    t_memory_stick_entry* ms_entry = memory_stick_entry_create(ms_cliente_nuevo, ms_alta->base, ms_alta->tamanio);
+                    pthread_mutex_lock(&mutex_memory_sticks);
+                    list_add_sorted(memory_sticks, ms_entry, _tiene_base_menor_que); // Agregamos el nuevo memory stick a la lista de memory sticks ordenada por dirección base
+                    pthread_mutex_unlock(&mutex_memory_sticks);
+                }
+                
+                ms_cliente = 0;
+                memory_stick_alta_destroy(ms_alta);
                 break;
-            case MEMORY_STICK_BAJA:
-                log_debug(logger, "Mensaje recibido de KERNEL_MEMORY con codigo de operacion MEMORY_STICK_BAJA");
-                // TODO deserializar la informacion del memory stick y eliminarlo de la estructura de datos del modulo CPU correspondiente
-                break;
-            */
 
             default:
                 log_debug(logger, "Mensaje recibido de KERNEL_MEMORY con codigo de operacion desconocido: %d", paquete->codigo_operacion);
@@ -69,4 +76,39 @@ void* escuchar_km() {
     }
 
     return NULL;
+}
+
+
+int conectarse_a_memory_stick(char* ip, char* puerto) {
+    uint8_t respuesta = 0;
+
+    log_debug(logger, "Aguardando que MEMORY_STICK inicie el servidor");
+    do {
+        ms_cliente = crear_conexion(ip, puerto, logger);
+    } while (ms_cliente < 0);
+
+    t_handshake* ms_handshake = handshake_create(CPU);
+    t_paquete* ms_handshake_paquete = paquete_create(HANDSHAKE, handshake_serializar(ms_handshake));
+
+    int err = paquete_send(ms_handshake_paquete, ms_cliente);
+    handshake_destroy(ms_handshake);
+    paquete_destroy(ms_handshake_paquete);
+    if (err <= 0) {
+        log_debug(logger, "Error al enviar handshake a MEMORY_STICK");
+
+        return err;
+    }
+
+    err = recv(ms_cliente, &respuesta, sizeof(uint8_t), MSG_WAITALL);
+    if (err <= 0) {
+        log_debug(logger, "Error al recibir respuesta del handshake con MEMORY_STICK");
+
+        return err;
+    }
+    if (!respuesta) {
+        log_debug(logger, "MEMORY_STICK rechazo el handshake. Respuesta: %d", respuesta);
+
+        return -1;
+    }
+    return ms_cliente;
 }

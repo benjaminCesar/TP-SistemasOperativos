@@ -4,5 +4,6 @@
 #include "globals.h"
 
 void* escuchar_km();
+int conectarse_a_memory_stick(char* ip, char* puerto);
 
 #endif
