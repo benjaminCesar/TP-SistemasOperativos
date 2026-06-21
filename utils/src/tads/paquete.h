@@ -54,6 +54,8 @@ typedef enum {
   CREAR_SEGMENTO,
   INICIAR_COMPACTACION,
   ELIMINAR_SEGMENTO,
+  SUSPENDER_PROCESO,
+  DESSUSPENDER_PROCESO,
   FINALIZAR_PROCESO,
 
   //KM-KS
@@ -69,6 +71,14 @@ typedef enum {
   REGISTRAR_STICK,
   LEER_STICK,
   ESCRIBIR_STICK,
+
+  //SWAP-KM
+  REGISTRAR_SWAP,
+  RESPUESTA_SWAP,
+
+  //KM-SWAP
+  LEER_BLOQUE_SWAP,
+  ESCRIBIR_BLOQUE_SWAP,
 
   // ... otros códigos que vayamos agregando
 } t_codigo_operacion;

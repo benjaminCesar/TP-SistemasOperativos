@@ -10,6 +10,10 @@ typedef struct {
     uint32_t id;
     uint32_t base;
     uint32_t limite;
+
+    bool suspendido;
+    uint32_t* bloques_swap;      // array de números de bloque asignados en SWAP para el segmento
+    uint32_t num_bloques_swap;  // longitud del array
 } t_segmento;
 
 typedef struct {
@@ -19,9 +23,9 @@ typedef struct {
     
     uint32_t EAX, EBX, ECX, EDX, SI, DI;
     
-    uint8_t  AX, BX, CX, DX;
+    uint8_t AX, BX, CX, DX;
 
-    t_list*  tabla_segmentos;
+    t_list* tabla_segmentos;
 } t_contexto_ejecucion;
 
 t_contexto_ejecucion* contexto_ejecucion_create(uint32_t pid);
