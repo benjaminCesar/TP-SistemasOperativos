@@ -247,7 +247,7 @@ int eliminar_segmento(uint32_t pid, uint32_t id_segmento) {
     return -1;
 }
 
-static void destruir_segmento(t_segmento* seg) {
+void destruir_segmento(t_segmento* seg) {
     if (seg->suspendido) {
         for (uint32_t b = 0; b < seg->num_bloques_swap; b++)
             liberar_bloque_swap(seg->bloques_swap[b]);

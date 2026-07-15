@@ -27,7 +27,7 @@ void crear_segmento_en(uint32_t pid, uint32_t id_segmento, uint32_t tamanio, uin
 
 int eliminar_segmento(uint32_t pid, uint32_t id_segmento); // → elimina t_segmento y lo saca de la tabla del proceso
 
-static void destruir_segmento(t_segmento* seg);
+void destruir_segmento(t_segmento* seg);
 
 int mmu_traducir(uint32_t pid, uint32_t dir_logica, uint32_t tamanio, uint32_t* dir_fisica); // → calcula direccion fisica a partir de una direccion logica
 
