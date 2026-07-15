@@ -258,7 +258,7 @@ int finalizar_proceso(uint32_t pid) {
 
 void destruir_proceso(t_proceso* proceso) {
     free(proceso->path_instrucciones);
-    list_destroy_and_destroy_elements(proceso->contexto_ejecucion->tabla_segmentos, free);
+    list_destroy_and_destroy_elements(proceso->contexto_ejecucion->tabla_segmentos, (void*) destruir_segmento);
     contexto_ejecucion_destroy(proceso->contexto_ejecucion);
     free(proceso);
 }

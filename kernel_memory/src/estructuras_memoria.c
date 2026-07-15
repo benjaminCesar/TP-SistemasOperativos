@@ -236,22 +236,24 @@ int eliminar_segmento(uint32_t pid, uint32_t id_segmento) {
     for (int i = 0; i < list_size(tabla); i++) {
         t_segmento* segmento = list_get(tabla, i);
         if (segmento->id == id_segmento) {
-            list_remove(tabla, i);
-            // Si estaba en SWAP, liberar cada bloque del bitmap antes de hacer free
-            if (segmento->suspendido) {
-                for (uint32_t b = 0; b < segmento->num_bloques_swap; b++) {
-                    liberar_bloque_swap(segmento->bloques_swap[b]);
-                }
-            }
-            free(segmento->bloques_swap);
-            free(segmento);
-            log_info(logger, "## PID: %u - Segmento Eliminado %u ", pid, id_segmento);
+            list_remove(tabla, i);     
+            destruir_segmento(segmento); 
+            log_info(logger, "## PID: %u - Segmento Eliminado %u", pid, id_segmento);
             return 0;
         }
     }
 
     log_error(logger, "PID: %u - No se encontró el segmento %u", pid, id_segmento);
     return -1;
+}
+
+static void destruir_segmento(t_segmento* seg) {
+    if (seg->suspendido) {
+        for (uint32_t b = 0; b < seg->num_bloques_swap; b++)
+            liberar_bloque_swap(seg->bloques_swap[b]);
+    }
+    free(seg->bloques_swap);  // NULL-safe
+    free(seg);
 }
 
 int mmu_traducir(uint32_t pid, uint32_t dir_logica, uint32_t tamanio, uint32_t* dir_fisica) {

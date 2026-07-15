@@ -22,19 +22,19 @@ void atender_kernel_scheduler(int fd_ks) {
                 paquete_destroy(paquete);
 
                 char* path_completo = string_from_format("%s/%s", config_km.scripts_basepath, path);
-                crear_proceso(pid, path_completo);
+                int resultado = crear_proceso(pid, path_completo);
                 free(path_completo);
 
-                // buffer = buffer_create(0);
-                // if (resultado == 0) {
-                //     resp = paquete_create(MEMORIA_OK, buffer);
-                //     log_info(logger, "## PID: %u - Proceso Creado", ip->pid);
-                // } else {
-                //     resp = paquete_create(MEMORIA_ERROR, buffer);
-                //     log_error(logger, "## PID: %u - Proceso no ha podido crearse", ip->pid);
-                // }
-                //     paquete_send(resp, fd_ks);
-                //paquete_destroy(resp);
+                buffer = buffer_create(0);
+                if (resultado == 0) {
+                    resp = paquete_create(MEMORIA_OK, buffer);
+                    log_info(logger, "## PID: %u - Proceso Creado", ip->pid);
+                } else {
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    log_error(logger, "## PID: %u - Proceso no ha podido crearse", ip->pid);
+                }
+                    paquete_send(resp, fd_ks);
+                paquete_destroy(resp);
                 break;
             }
 
@@ -237,17 +237,18 @@ void atender_kernel_scheduler(int fd_ks) {
                 finalizar_proceso_destroy(fp);
                 paquete_destroy(paquete);
 
-                //buffer = buffer_create(0);
-                finalizar_proceso(pid);
-                // if (resultado == 0) {
-                //     resp = paquete_create(MEMORIA_OK, buffer);
-                //     log_info(logger, "## PID: %u - Proceso Finalizado", pid);
-                // } else {
-                //     resp = paquete_create(MEMORIA_ERROR, buffer);
-                //     log_error(logger, "## PID: %u - Proceso no ha podido finalizarse", pid);
-                // }
-                //     paquete_send(resp, fd_ks);
-                //paquete_destroy(resp);
+                int resultado = finalizar_proceso(pid);
+
+                buffer = buffer_create(0);
+                if (resultado == 0) {
+                    resp = paquete_create(MEMORIA_OK, buffer);
+                    log_info(logger, "## PID: %u - Proceso Finalizado", pid);
+                } else {
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    log_error(logger, "## PID: %u - Proceso no ha podido finalizarse", pid);
+                }
+                    paquete_send(resp, fd_ks);
+                paquete_destroy(resp);
                 break;
             }
 
