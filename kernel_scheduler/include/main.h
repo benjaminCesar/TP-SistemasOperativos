@@ -6,7 +6,8 @@
 
 const int TOT_ARGS = 2;
 
-
+void intiAlgoritmosPlanificacion(t_log* logger);
+void crear_proc_inicial();
 void cargar_configuracion(char* path_config);
 void conectarse_a_kernel_memory();
 void finalizar_modulo();

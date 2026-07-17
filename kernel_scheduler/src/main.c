@@ -1,6 +1,7 @@
 #include "../include/globals.h"
 #include "../include/atencion_cpu.h"
 #include "../include/atencion_io.h"
+#include "../include/main.h"
 
 void* atender_cliente(void* fd_conexion_ptr);
 
@@ -35,7 +36,11 @@ int main(int argc, char* argv[]) {
     conectarse_a_kernel_memory();
     log_info(logger, "## Conectado a Kernel Memory");
 	
-    log_debug(logger, "Aguardando inicio de servidor");
+    log_debug(logger, "Iniciando servidor...");
+    
+    intiAlgoritmosPlanificacion(logger);
+    crear_proc_inicial(logger);
+
     do {
         fd_escucha = iniciar_servidor(config_ks.puerto_escucha, logger);
     } while (fd_escucha < 0);
@@ -114,10 +119,6 @@ void conectarse_a_kernel_memory() {
         finalizar_modulo();
         abort();
     }
-
-    // TODO tengo que ver donde inicializo el proceso 0 y la lista
-    initColas(logger);
-    crear_proc_inicial(logger);
 }
 
 void* atender_cliente(void* fd_conexion_ptr) {
@@ -162,20 +163,21 @@ void* atender_cliente(void* fd_conexion_ptr) {
 
 void finalizar_modulo() {
     string_array_destroy(config_ks.queues_algorithms);
-    
     log_destroy(logger);
     config_destroy(config);
 }
 
 
-void initColas(t_log *logger){
-    log_debug(logger, "inicializando colas de procesos");
+void intiAlgoritmosPlanificacion(t_log* logger){
+    log_debug(logger, "...inicializando algoritmo de planificacion elegido...");
     init_planificacion();
 }
 
 // proceso 0
 void crear_proc_inicial(){
-	log_debug(logger, "creando proceso inicial");
-	t_process *iniP = crear_proceso_nuevo(0, INT_MAX, CPU);
-    encolar(NEW, iniP); 
+    t_estado_proceso estado = NEW;
+    int pid = 0;
+    log_info(logger, "## (%d) Se crea el proceso - Estado: %s",pid,estado_a_string(estado));
+	t_process *iniP = crear_proceso_nuevo(pid, INT_MAX, CPU);
+    encolar(estado, iniP); 
 }

@@ -34,10 +34,10 @@ void atender_io(int fd_io) {
 void cambiar_exec_a_block_por_pid(int pid_buscado) {
 
     t_process* execProc = obtener_por_pid(EXEC, pid_buscado);
-    log_debug("Quitando proceso de EXEC, pid: %d",execProc->pid);
+    log_debug(logger,"Quitando proceso de EXEC, pid: %d",execProc->pid);
     list_remove(execProc, execProc->index);
 
-    log_debug("Pasando proceso a BLOCK, pid: %d",execProc->pid);
+    log_debug(logger,"Pasando proceso a BLOCK, pid: %d",execProc->pid);
     t_list* procesos = (t_list*) dictionary_get(dic_planif_procesos, estado_a_string(BLOCK));
     execProc->index = list_add(procesos, execProc);
 }

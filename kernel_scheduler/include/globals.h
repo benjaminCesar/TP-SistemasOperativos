@@ -19,7 +19,6 @@
 #include <tads/paquete.h>
 #include <tads/handshake.h>
 
-extern int variable_global;
 typedef struct {
     char* log_level;
     char*  planification_algorithm;
@@ -32,6 +31,7 @@ typedef struct {
     char*  ip_km;
     char*  puerto_km;
 } t_ks_config;
+
 
 extern t_ks_config config_ks;
 extern t_log* logger;
@@ -67,7 +67,9 @@ typedef struct {
 } t_process;
 
 // para asignar los pids
-static int next_pid = 0;
+//static int next_pid = 0;
+
+
 
 
 void init_planificacion(); 

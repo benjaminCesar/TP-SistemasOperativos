@@ -46,7 +46,7 @@ void atender_cpu(int fd_cpu) {
 
 // Se encargará de gestionar las transiciones entre los estados READY y EXEC.
 // Se selecciona primero el tipo de algoritmo.
-void planificarCortoPlazo(char** planAlg){
+void planificarCortoPlazo(char* planAlg){
 	
     if (string_equals_ignore_case(planAlg, "FIFO")){
         // alg de fifo
@@ -54,15 +54,15 @@ void planificarCortoPlazo(char** planAlg){
         // TODO hacerlo correctamente
         t_list* procesosReady = dictionary_get(dic_planif_procesos, estado_a_string(READY));
         int size = list_size(procesosReady);
-        if (size != NULL && size > 0){
+        if (size > 0){
             for (int i = 0; i < size; i++) {
                 t_process* proc = (t_process*) list_get(procesosReady, i);
                 desencolar(READY,proc);
                 // TODO aplicar quantum
-                unsleep(config_ks.rr_quantum * 1000); 
+                usleep(config_ks.rr_quantum * 1000); 
 
                 encolar(EXEC, proc);  
-                log_debug("  PID %d (prioridad %d) → READY\n", proc->pid, proc->prioridad);  
+                log_debug(logger,"PID %d (prioridad %d) → READY\n", proc->pid, proc->prioridad);  
             }
         }
 	}
@@ -72,15 +72,15 @@ void planificarCortoPlazo(char** planAlg){
         // TODO hacerlo correctamente
         t_list* procesosReady = dictionary_get(dic_planif_procesos, estado_a_string(READY));
         int size = list_size(procesosReady);
-        if (size != NULL && size > 0){
+        if (size > 0){
             for (int i = 0; i < size; i++) {
                 t_process* proc = (t_process*) list_get(procesosReady, i);
                 desencolar(READY,proc);
                 // TODO aplicar quantum
-                unsleep(config_ks.rr_quantum * 1000); 
+                usleep(config_ks.rr_quantum * 1000); 
 
                 encolar(EXEC, proc);  
-                log_debug("  PID %d (prioridad %d) → READY\n", proc->pid, proc->prioridad);  
+                log_debug(logger,"PID %d (prioridad %d) → READY\n", proc->pid, proc->prioridad);  
             }
         }
 
@@ -117,36 +117,36 @@ void planificarLargoPlazo(){
 
     log_debug(logger, "Moviendo procesos de NEW a READY...");  
 
-    t_list* procesos_new = dictionary_get(dic_planif_procesos, estado_a_string(NEW));
+   // t_list* procesos_new = dictionary_get(dic_planif_procesos, estado_a_string(NEW));
 
 }
 
 // solo nuevo proceso con parametros dados
-t_process* crear_proceso_nuevo(int pid, int prioridad, t_tipo_proc tipo) {  
+t_process* crear_proceso_nuevo(int pid, int prioridad, t_tipo_proc tipo) {
     t_process* nuevo = (t_process*)malloc(sizeof(t_process));  
     nuevo->pid = pid;
-    nuevo->ppid = NULL;  // no va tener padre
+    nuevo->ppid = -1;  // no va tener padre
     nuevo->prioridad = prioridad;  
     nuevo->tipo = tipo;  
-    nuevo->index = NULL; // cuando se agrega a la lista se asigna
+    nuevo->index = -1; // cuando se agrega a la lista se asigna
     return nuevo;  
 }
 
 // crea uno nuevo en base al padre
 t_process* crear_proceso_hijo(t_process* p_padre) {  
     t_process* nuevo = (t_process*)malloc(sizeof(t_process));  
-    nuevo->pid = NULL;
+    nuevo->pid = -1;
     nuevo->ppid = p_padre->pid;
-    nuevo->prioridad = NULL;  
+    nuevo->prioridad = -1;  
     nuevo->tipo = p_padre->tipo;
-    nuevo->index = NULL; // cuando se agrega a la lista se asigna
+    nuevo->index = -1; // cuando se agrega a la lista se asigna
     return nuevo;  
 }  
  
 
 // Agrega proceso a su lista por estado  
 void encolar(t_estado_proceso estado, t_process* proceso) {
-    log_debug("Agregando nuevo proceso, pid: %d",proceso->pid);
+    log_debug(logger,"Agregando nuevo proceso, pid: %d",proceso->pid);
     t_list* procesos = dictionary_get(dic_planif_procesos, estado_a_string(estado));
     proceso->index = list_add(procesos, proceso);
 }  
@@ -154,7 +154,7 @@ void encolar(t_estado_proceso estado, t_process* proceso) {
 
 // Desencolar el proceso de su lista
 void desencolar(t_estado_proceso estado, t_process* proceso) {  
-    log_debug("Quitando proceso, pid: %d",proceso->pid);
+    log_debug(logger,"Quitando proceso, pid: %d",proceso->pid);
     t_list* procesos = dictionary_get(dic_planif_procesos, estado_a_string(estado));
     list_remove(procesos, proceso->index);
 } 
@@ -168,7 +168,7 @@ void pasar_ready_a_exec_prioridad_alta() {
 
     desencolar(tipoCola, mayorPrio);
     // TODO 
-    unsleep(config_ks.rr_quantum * 1000); 
+    usleep(config_ks.rr_quantum * 1000); 
 
     encolar(EXEC, mayorPrio);  
 }  

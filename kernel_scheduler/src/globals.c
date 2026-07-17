@@ -1,18 +1,18 @@
 #include "../include/globals.h"
 
-int variable_global = 0;
 t_ks_config config_ks;
 t_log* logger = NULL;
 t_config* config = NULL;
 int km_cliente = 0;
 int fd_escucha = 0;
 
+t_dictionary* dic_planif_procesos;
 
 // Inicializar colas y diccionario para manejar los 7 estados y demas...
 void init_planificacion() {  
 
     log_debug(logger,"...iniciando planificacion...");
-    t_dictionary* dic_planif_procesos = dictionary_create();	
+    dic_planif_procesos = dictionary_create();	
 
     t_list* newList = list_create();
     dictionary_put(	dic_planif_procesos, estado_a_string(NEW), newList);
@@ -69,7 +69,7 @@ int obtener_mayor_pid(t_estado_proceso tipoCola) {
     int size = list_size(procesos);
     log_debug(logger, "cant procesos -> %d, tipo de cola -> %d",size,tipoCola);
 
-    if (size != NULL && size > 0){
+    if (size > 0){
         int max_pid = -1;
 
         for (int i = 0; i < size; i++) {
@@ -93,9 +93,9 @@ t_process* obtener_mayor_prioridad(t_estado_proceso tipoCola) {
     log_debug(logger, "cant procesos -> %d, tipo de cola -> %d",size,tipoCola);
     t_process* max_proc = NULL;
 
-    if (size != NULL && size > 0){
+    if (size > 0){
 
-        for (int i = 0; i < list_size(size); i++) {
+        for (int i = 0; i < size; i++) {
             t_process* proc = (t_process*) list_get(procesos, i);
             if (max_proc == NULL || proc->prioridad > max_proc->prioridad) {
                 max_proc = proc;
@@ -112,9 +112,9 @@ t_process* obtener_por_pid(t_estado_proceso tipoCola, int pid_buscado) {
     log_debug(logger, "cant procesos -> %d, tipo de cola -> %d",size,tipoCola);
     t_process* max_proc = NULL;
 
-    if (size != NULL && size > 0){
+    if (size > 0){
 
-        for (int i = 0; i < list_size(size); i++) {
+        for (int i = 0; i < size; i++) {
             t_process* proc = (t_process*) list_get(procesos, i);
             if (max_proc == NULL || proc->pid > max_proc->pid) {
                 max_proc = proc;

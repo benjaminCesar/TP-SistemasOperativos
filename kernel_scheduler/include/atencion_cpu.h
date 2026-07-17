@@ -9,5 +9,7 @@ t_process* crear_proceso_hijo(t_process* p_padre);
 void encolar(t_estado_proceso estado, t_process* proceso);
 void desencolar(t_estado_proceso cola, t_process* proceso);
 t_process* buscar_proceso(t_estado_proceso cola, int pid);
+void planificarLargoPlazo();
+void pasar_ready_a_exec_prioridad_alta();
 
 #endif
