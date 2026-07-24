@@ -158,67 +158,158 @@ uint32_t obtener_offset_stick(t_memory_stick* stick) {
     return offset;
 }
 
+// void* leer_de_stick(uint32_t dir_fisica, uint32_t tamanio) {
+//     t_memory_stick* stick = obtener_stick_por_direccion(dir_fisica);
+//     if (stick == NULL) return NULL;
+//     uint32_t dir_local = dir_fisica - obtener_offset_stick(stick);
+
+//     pthread_mutex_lock(&stick->mutex_fd);
+
+//     // Armo pedido con TAD
+//     t_leer_stick* ls = leer_stick_create(dir_local, tamanio);
+//     t_paquete* pedido = paquete_create(LEER_STICK, leer_stick_serializar(ls));
+//     paquete_send(pedido, stick->fd);
+//     paquete_destroy(pedido);
+//     leer_stick_destroy(ls);
+
+//     // Recibo respuesta
+//     t_paquete* respuesta = paquete_recv(stick->fd);
+//     if (respuesta == NULL) {
+//         pthread_mutex_unlock(&stick->mutex_fd);
+//         desconectar_stick(stick->fd);
+//         return NULL;
+//     }
+//     if (respuesta->codigo_operacion != MEMORIA_OK) {
+//         paquete_destroy(respuesta);
+//         pthread_mutex_unlock(&stick->mutex_fd);
+//         return NULL;
+//     }
+
+//     void* datos = malloc(tamanio);
+//     buffer_read(respuesta->buffer, datos, tamanio);
+//     paquete_destroy(respuesta);
+//     pthread_mutex_unlock(&stick->mutex_fd);
+
+//     return datos;
+// }
+
 void* leer_de_stick(uint32_t dir_fisica, uint32_t tamanio) {
-    t_memory_stick* stick = obtener_stick_por_direccion(dir_fisica);
-    if (stick == NULL) return NULL;
-    uint32_t dir_local = dir_fisica - obtener_offset_stick(stick);
+    void* resultado = malloc(tamanio);    // Buffer acumulador para todos los sticks
+    uint32_t bytes_leidos = 0;            // Contador de progreso
 
-    pthread_mutex_lock(&stick->mutex_fd);
+    while (bytes_leidos < tamanio) {    
+        t_memory_stick* stick = obtener_stick_por_direccion(dir_fisica + bytes_leidos);
+        if (stick == NULL) { 
+            free(resultado); 
+            return NULL; 
+        }   
+        uint32_t dir_local = (dir_fisica + bytes_leidos) - obtener_offset_stick(stick);
 
-    // Armo pedido con TAD
-    t_leer_stick* ls = leer_stick_create(dir_local, tamanio);
-    t_paquete* pedido = paquete_create(LEER_STICK, leer_stick_serializar(ls));
-    paquete_send(pedido, stick->fd);
-    paquete_destroy(pedido);
-    leer_stick_destroy(ls);
+        // Calcula cuánto leer de ESTE stick en esta iteración
+        uint32_t bytes_en_este_stick = stick->tamanio - dir_local;
+        uint32_t a_leer = (bytes_leidos + bytes_en_este_stick >= tamanio) ? tamanio - bytes_leidos : bytes_en_este_stick;
 
-    // Recibo respuesta
-    t_paquete* respuesta = paquete_recv(stick->fd);
-    if (respuesta == NULL) {
-        pthread_mutex_unlock(&stick->mutex_fd);
-        desconectar_stick(stick->fd);
-        return NULL;
-    }
-    if (respuesta->codigo_operacion != MEMORIA_OK) {
+        pthread_mutex_lock(&stick->mutex_fd);  
+
+        // Existía, ahora usa a_leer en vez de tamanio
+        t_leer_stick* ls = leer_stick_create(dir_local, a_leer);
+        t_paquete* pedido = paquete_create(LEER_STICK, leer_stick_serializar(ls));
+        paquete_send(pedido, stick->fd);
+        paquete_destroy(pedido);
+        leer_stick_destroy(ls);
+
+        t_paquete* respuesta = paquete_recv(stick->fd);
+        if (respuesta == NULL) {
+            pthread_mutex_unlock(&stick->mutex_fd);
+            desconectar_stick(stick->fd);
+            free(resultado);               
+            return NULL;
+        }
+        if (respuesta->codigo_operacion != MEMORIA_OK) {
+            paquete_destroy(respuesta);
+            pthread_mutex_unlock(&stick->mutex_fd);
+            free(resultado);             
+            return NULL;
+        }
+
+        // Escribe en resultado+bytes_leidos en vez de datos desde 0
+        buffer_read(respuesta->buffer, (char*)resultado + bytes_leidos, a_leer);
         paquete_destroy(respuesta);
         pthread_mutex_unlock(&stick->mutex_fd);
-        return NULL;
+
+        bytes_leidos += a_leer;            // Avanza el contador
     }
 
-    void* datos = malloc(tamanio);
-    buffer_read(respuesta->buffer, datos, tamanio);
-    paquete_destroy(respuesta);
-    pthread_mutex_unlock(&stick->mutex_fd);
-
-    return datos;
+    return resultado;                      
 }
 
-int escribir_en_stick(uint32_t dir_fisica, uint32_t tamanio, void* datos) {
-    t_memory_stick* stick = obtener_stick_por_direccion(dir_fisica);
-    if (stick == NULL) return -1;
-    uint32_t dir_local = dir_fisica - obtener_offset_stick(stick);
+// int escribir_en_stick(uint32_t dir_fisica, uint32_t tamanio, void* datos) {
+//     t_memory_stick* stick = obtener_stick_por_direccion(dir_fisica);
+//     if (stick == NULL) return -1;
+//     uint32_t dir_local = dir_fisica - obtener_offset_stick(stick);
 
-    pthread_mutex_lock(&stick->mutex_fd);
+//     pthread_mutex_lock(&stick->mutex_fd);
 
-    // Armo pedido con TAD
-    t_escribir_stick* es = escribir_stick_create(dir_local, tamanio, datos);
-    t_paquete* pedido = paquete_create(ESCRIBIR_STICK, escribir_stick_serializar(es));
-    paquete_send(pedido, stick->fd);
-    paquete_destroy(pedido);
-    escribir_stick_destroy(es);
+//     // Armo pedido con TAD
+//     t_escribir_stick* es = escribir_stick_create(dir_local, tamanio, datos);
+//     t_paquete* pedido = paquete_create(ESCRIBIR_STICK, escribir_stick_serializar(es));
+//     paquete_send(pedido, stick->fd);
+//     paquete_destroy(pedido);
+//     escribir_stick_destroy(es);
 
-    // Recibo respuesta
-    t_paquete* respuesta = paquete_recv(stick->fd);
-    if (respuesta == NULL) {
-        pthread_mutex_unlock(&stick->mutex_fd);
-        desconectar_stick(stick->fd);
-        return -1;
-    }
-    int resultado = (respuesta->codigo_operacion == MEMORIA_OK) ? 0 : -1;
-    paquete_destroy(respuesta);
-    pthread_mutex_unlock(&stick->mutex_fd);
+//     // Recibo respuesta
+//     t_paquete* respuesta = paquete_recv(stick->fd);
+//     if (respuesta == NULL) {
+//         pthread_mutex_unlock(&stick->mutex_fd);
+//         desconectar_stick(stick->fd);
+//         return -1;
+//     }
+//     int resultado = (respuesta->codigo_operacion == MEMORIA_OK) ? 0 : -1;
+//     paquete_destroy(respuesta);
+//     pthread_mutex_unlock(&stick->mutex_fd);
     
-    return resultado;
+//     return resultado;
+// }
+
+int escribir_en_stick(uint32_t dir_fisica, uint32_t tamanio, void* datos) {
+    uint32_t bytes_escritos = 0;           // Contador
+
+    while (bytes_escritos < tamanio) {     // Loop
+
+        // Existían, ahora usan dir_fisica + bytes_escritos
+        t_memory_stick* stick = obtener_stick_por_direccion(dir_fisica + bytes_escritos);
+        if (stick == NULL) return -1;      
+        uint32_t dir_local = (dir_fisica + bytes_escritos) - obtener_offset_stick(stick);
+
+        // Calcula cuánto escribir en ESTE stick
+        uint32_t bytes_en_este_stick = stick->tamanio - dir_local;
+        uint32_t a_escribir = (bytes_escritos + bytes_en_este_stick >= tamanio) ? tamanio - bytes_escritos : bytes_en_este_stick;
+
+        pthread_mutex_lock(&stick->mutex_fd);
+
+        // Existía, ahora usa a_escribir y datos+bytes_escritos en vez de tamanio y datos
+        t_escribir_stick* es = escribir_stick_create(dir_local, a_escribir, (char*)datos + bytes_escritos);
+        t_paquete* pedido = paquete_create(ESCRIBIR_STICK, escribir_stick_serializar(es));
+        paquete_send(pedido, stick->fd);
+        paquete_destroy(pedido);
+        escribir_stick_destroy(es);
+
+        t_paquete* respuesta = paquete_recv(stick->fd);
+        if (respuesta == NULL) {
+            pthread_mutex_unlock(&stick->mutex_fd);
+            desconectar_stick(stick->fd);
+            return -1;
+        }
+        int resultado = (respuesta->codigo_operacion == MEMORIA_OK) ? 0 : -1;
+        paquete_destroy(respuesta);
+        pthread_mutex_unlock(&stick->mutex_fd);
+
+        if (resultado != 0) return -1;
+
+        bytes_escritos += a_escribir;      // Avanza el contador
+    }
+
+    return 0;
 }
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%KERNEL%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
