@@ -25,6 +25,7 @@
 #include <tads/contexto_ejecucion.h>
 #include <tads/instruccion_a_interpretar.h>
 #include <tads/notificacion_stick.h>
+#include <tads/memory_stick_alta.h>
 
 // Comunicacion con MS
 #include <tads/operaciones_km_ms.h>
@@ -53,7 +54,10 @@ typedef struct {
 typedef struct {
     int fd;
     uint32_t tamanio;
+    uint32_t base;
     int id;
+    char* ip;          
+    char* puerto;
     pthread_mutex_t mutex_fd;
 } t_memory_stick;
 

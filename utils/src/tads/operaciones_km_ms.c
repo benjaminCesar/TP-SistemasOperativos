@@ -4,26 +4,37 @@
 // REGISTRAR STICK
 // ─────────────────────────────────────────────
 
-t_registrar_stick* registrar_stick_create(uint32_t tamanio) {
+t_registrar_stick* registrar_stick_create(uint32_t tamanio, char* ip, char* puerto) {
     t_registrar_stick* t = malloc(sizeof(t_registrar_stick));
     t->tamanio  = tamanio;
+    t->ip = strdup(ip);
+    t->puerto = strdup(puerto);
     return t;
 }
  
 t_registrar_stick* registrar_stick_deserializar(t_buffer* buffer) {
     t_registrar_stick* t = malloc(sizeof(t_registrar_stick));
     t->tamanio  = buffer_read_uint32(buffer);
+    uint32_t len_ip, len_puerto;
+    t->ip     = buffer_read_string(buffer, &len_ip);
+    t->puerto = buffer_read_string(buffer, &len_puerto);
     return t;
 }
  
 t_buffer* registrar_stick_serializar(t_registrar_stick* t) {
-    uint32_t size = sizeof(uint32_t);
+     uint32_t len_ip     = strlen(t->ip);
+    uint32_t len_puerto  = strlen(t->puerto);
+    uint32_t size = sizeof(uint32_t) + sizeof(uint32_t) + len_ip + 1 + sizeof(uint32_t) + len_puerto + 1;
     t_buffer* buffer = buffer_create(size);
     buffer_add_uint32(buffer, t->tamanio);
+    buffer_add_string(buffer, len_ip, t->ip);
+    buffer_add_string(buffer, len_puerto, t->puerto);
     return buffer;
 }
  
 void registrar_stick_destroy(t_registrar_stick* t) {
+    free(t->ip);
+    free(t->puerto);
     free(t);
 }
 

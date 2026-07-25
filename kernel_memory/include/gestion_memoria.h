@@ -19,7 +19,7 @@ void* sacar_de_lista(t_lista* lista, int posicion);
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%STICKS%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-void registrar_stick(int fd, uint32_t tamanio);
+void registrar_stick(int fd, uint32_t tamanio, char* ip, char* puerto);
 
 //int buscar_posicion_stick_por_fd(int fd);
 

@@ -48,14 +48,22 @@ void* sacar_de_lista(t_lista* lista, int posicion){
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%STICKS%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-void registrar_stick(int fd, uint32_t tamanio) {
+void registrar_stick(int fd, uint32_t tamanio, char* ip, char* puerto) {
     t_memory_stick* stick = malloc(sizeof(t_memory_stick));
     stick->fd = fd;
     stick->tamanio = tamanio;
+    stick->ip      = strdup(ip);
+    stick->puerto  = strdup(puerto);
     pthread_mutex_init(&stick->mutex_fd, NULL);
 
-    // Agrego a la lista y aumento tamaño de memoria
+    // Calculo base, agrego a la lista y aumento tamaño de memoria
     pthread_mutex_lock(&lista_sticks->mutex);
+    uint32_t base = 0;
+    for (int i = 0; i < list_size(lista_sticks->lista); i++) {
+        t_memory_stick* s = list_get(lista_sticks->lista, i);
+        base += s->tamanio;
+    }
+    stick->base = base;
     stick->id = list_size(lista_sticks->lista);
     list_add(lista_sticks->lista, stick);
     tamanio_memoria_total += tamanio;
@@ -148,14 +156,18 @@ t_memory_stick* obtener_stick_por_direccion(uint32_t dir_fisica) {
     return NULL;
 }
 
+// uint32_t obtener_offset_stick(t_memory_stick* stick) {
+//     uint32_t offset = 0;
+//     for (int i = 0; i < list_size(lista_sticks->lista); i++) {
+//         t_memory_stick* s = list_get(lista_sticks->lista, i);
+//         if (s->id == stick->id) break;
+//         offset += s->tamanio;
+//     }
+//     return offset;
+// }
+
 uint32_t obtener_offset_stick(t_memory_stick* stick) {
-    uint32_t offset = 0;
-    for (int i = 0; i < list_size(lista_sticks->lista); i++) {
-        t_memory_stick* s = list_get(lista_sticks->lista, i);
-        if (s->id == stick->id) break;
-        offset += s->tamanio;
-    }
-    return offset;
+    return stick->base;
 }
 
 // void* leer_de_stick(uint32_t dir_fisica, uint32_t tamanio) {
@@ -415,11 +427,11 @@ void notificar_todas_cpus(t_memory_stick* stick, t_codigo_operacion operacion) {
 }
 
 void notificacion_alta_stick_a_cpu(t_memory_stick* stick, int fd_cpu) {
-    t_notificacion_stick* notificacion_stick = notificacion_stick_create(stick->id, stick->tamanio);
-    t_paquete* paquete = paquete_create(MEMORY_STICK_ALTA, notificacion_stick_serializar(notificacion_stick));
+    t_memory_stick_alta* ms_alta = memory_stick_alta_create(stick->base, stick->tamanio, stick->puerto, stick->ip);
+    t_paquete* paquete = paquete_create(MEMORY_STICK_ALTA, memory_stick_alta_serializar(ms_alta));
     paquete_send(paquete, fd_cpu);
     paquete_destroy(paquete);
-    notificacion_stick_destroy(notificacion_stick);
+    memory_stick_alta_destroy(ms_alta);
 }
 
 void notificacion_baja_stick_a_cpu(t_memory_stick* stick, int fd_cpu) {
