@@ -46,14 +46,14 @@ void* escuchar_ks(void* arg) {
                         cpu_estado->hay_interrupcion = true;
                         cpu_estado->interrupcion_pendiente = interrupcion_create(interrupcion->pid, interrupcion->codigo, interrupcion->motivo);
 
-                        log_info(logger, "## Interrupcion recibida");
+                        log_info(logger, "## Interrupción recibida");
                     } else if (tiene_mayor_prioridad(interrupcion->codigo, cpu_estado->interrupcion_pendiente->codigo)) {
                         // Hay una pendiente pero la nueva es más prioritaria, sobreescribimos
                         log_debug(logger, "Interrupcion recibida mientras se tenía otra. Se sobreescribe por mayor prioridad.");
                         interrupcion_destroy(cpu_estado->interrupcion_pendiente);
                         cpu_estado->interrupcion_pendiente = interrupcion_create(interrupcion->pid, interrupcion->codigo, interrupcion->motivo); // Copiamos la interrupcion para guardarla en el estado de la CPU. Luego la destruimos a la interrupcion deserializada
                         
-                        log_info(logger, "## Interrupcion recibida");
+                        log_info(logger, "## Interrupción recibida");
                     }
                 }
                 pthread_mutex_unlock(&cpu_estado->mutex);
