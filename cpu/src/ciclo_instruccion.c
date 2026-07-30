@@ -5,7 +5,7 @@ void ciclo_instruccion() {
 		fetch();
         
         pthread_mutex_lock(&cpu_estado->mutex);
-        log_info(logger, "PID: %u - FETCH - Program Counter: %d", cpu_estado->pid_actual, cpu_estado->contexto_pendiente->PC);
+        log_info(logger, "## PID: %u - FETCH - Program Counter: %d", cpu_estado->pid_actual, cpu_estado->contexto_pendiente->PC);
 		pthread_mutex_unlock(&cpu_estado->mutex);
         
         sem_wait(&cpu_estado->sem_recepcion_instruccion);
