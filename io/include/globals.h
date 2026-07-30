@@ -23,12 +23,7 @@ typedef struct {
     char* puerto_ks;
 } t_io_config;
 
-typedef enum {
-    STDIN = 0,
-    STDOUT = 1,
-    SLEEP = 2,
-    IO_TIPO_INVALIDO = -1
-} t_io_tipo;
+typedef t_tipo_interfaz_io t_io_tipo;
 
 extern t_io_config config_io;
 extern t_log* logger;

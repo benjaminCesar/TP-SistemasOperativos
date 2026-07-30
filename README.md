@@ -1,3 +1,24 @@
+# Plug & Pray — Grupo Operativos 2026
+
+Implementación integrada de los módulos Kernel Scheduler, Kernel Memory, CPU, Memory Stick, IO y SWAP.
+
+## Inicio rápido
+
+```bash
+./scripts/build_all.sh debug
+./scripts/preparar_prueba.sh base-plani
+```
+
+La guía operativa completa está en [`GUIA_PRIMERA_EJECUCION.md`](GUIA_PRIMERA_EJECUCION.md).
+
+Documentación adicional:
+
+- [`INTEGRACION_KERNEL_SCHEDULER_COMPLETO.md`](INTEGRACION_KERNEL_SCHEDULER_COMPLETO.md)
+- [`CHECKLIST_KERNEL_SCHEDULER_PRUEBAS.md`](CHECKLIST_KERNEL_SCHEDULER_PRUEBAS.md)
+- [`pruebas_oficiales/`](pruebas_oficiales/)
+
+---
+
 # tp-scaffold
 
 Esta es una plantilla de proyecto diseñada para generar un TP de Sistemas

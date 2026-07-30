@@ -1,12 +1,11 @@
-#include <utils/hello.h>
-#include <commons/config.h>
-#include <commons/log.h>
-#include <commons/collections/list.h>
+#ifndef KS_MAIN_H_
+#define KS_MAIN_H_
 
-
-const int TOT_ARGS = 2;
-
+#include "globals.h"
 
 void cargar_configuracion(char* path_config);
-void conectarse_a_kernel_memory();
-void finalizar_modulo();
+void conectarse_a_kernel_memory(void);
+void finalizar_modulo(void);
+void* atender_cliente(void* fd_conexion_ptr);
+
+#endif

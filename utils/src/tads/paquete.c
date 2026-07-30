@@ -15,6 +15,7 @@ t_paquete *paquete_create(t_codigo_operacion codigo_operacion, t_buffer *buffer)
 }
 
 void paquete_destroy(t_paquete *paquete) {
+  if (paquete == NULL) return;
   buffer_destroy(paquete->buffer);
   free(paquete);
 }
@@ -52,8 +53,10 @@ t_paquete *paquete_recv(int socket) {
   // se crea el buffer
   paquete->buffer = buffer_create(buffer_size);
 
-  // y luego su contenido
-  if (recv_all(socket, paquete->buffer->stream, buffer_size) <= 0) { // Retorna bytes recibidos, -1 en error, 0 si se cerró la conexión
+  // y luego su contenido. Un paquete con buffer vacío es válido; en ese
+  // caso no hay bytes adicionales que recibir.
+  if (buffer_size > 0 &&
+      recv_all(socket, paquete->buffer->stream, buffer_size) <= 0) { // Retorna bytes recibidos, -1 en error, 0 si se cerró la conexión
     buffer_destroy(paquete->buffer);
     free(paquete);
     return NULL;
@@ -82,10 +85,13 @@ t_recv_status paquete_recv_con_status(int socket, t_paquete **out) {
   // se crea el buffer
   paquete->buffer = buffer_create(buffer_size);
 
-  // y luego su contenido
-  resultado = recv_all(socket, paquete->buffer->stream, buffer_size); // Retorna bytes recibidos, -1 en error, 0 si se cerró la conexión
-  if (resultado == 0) { buffer_destroy(paquete->buffer); free(paquete); *out = NULL; return RECV_DESCONEXION; }
-  if (resultado == -1) { buffer_destroy(paquete->buffer); free(paquete); *out = NULL; return RECV_ERROR; }
+  // y luego su contenido. Un buffer de tamaño cero no implica una
+  // desconexión: simplemente no requiere un tercer recv.
+  if (buffer_size > 0) {
+    resultado = recv_all(socket, paquete->buffer->stream, buffer_size); // Retorna bytes recibidos, -1 en error, 0 si se cerró la conexión
+    if (resultado == 0) { buffer_destroy(paquete->buffer); free(paquete); *out = NULL; return RECV_DESCONEXION; }
+    if (resultado == -1) { buffer_destroy(paquete->buffer); free(paquete); *out = NULL; return RECV_ERROR; }
+  }
 
   *out = paquete;
   return RECV_OK; // El caller debe decidir en caso de error para el cual se retorna un ESTADO
@@ -101,13 +107,15 @@ void *paquete_serializar(t_paquete *paquete, uint32_t size) {
   int offset = 0;
 
   // Agregamos el codigo operacion
-  memcpy(stream + offset, &(paquete->codigo_operacion), sizeof(t_codigo_operacion));
+  memcpy((char*) stream + offset, &(paquete->codigo_operacion), sizeof(t_codigo_operacion));
   offset += sizeof(t_codigo_operacion);
   // Agregamos el size del stream del buffer
-  memcpy(stream + offset, &(paquete->buffer->size), sizeof(uint32_t));
+  memcpy((char*) stream + offset, &(paquete->buffer->size), sizeof(uint32_t));
   offset += sizeof(uint32_t);
-  // Agregamos el stream (contenido) del buffer
-  memcpy(stream + offset, paquete->buffer->stream, paquete->buffer->size);
+  // Agregamos el stream (contenido) del buffer. Para tamaño cero el
+  // stream interno puede ser NULL y no debe pasarse a memcpy.
+  if (paquete->buffer->size > 0)
+    memcpy((char*) stream + offset, paquete->buffer->stream, paquete->buffer->size);
   
   return stream;
 }
@@ -118,10 +126,11 @@ t_list *paquete_deserializar(t_buffer *buffer) {
   uint32_t tamanio;
   
   while(buffer->offset < buffer->size) {
-    memcpy(&tamanio, buffer->stream + buffer->offset, sizeof(uint32_t));
+    memcpy(&tamanio, (char*) buffer->stream + buffer->offset, sizeof(uint32_t));
     buffer->offset += sizeof(uint32_t);
-    char* valor = malloc(tamanio);
-    memcpy(valor, buffer->stream + buffer->offset, tamanio);
+    char* valor = tamanio > 0 ? malloc(tamanio) : NULL;
+    if (tamanio > 0)
+      memcpy(valor, (char*) buffer->stream + buffer->offset, tamanio);
     buffer->offset += tamanio;
     list_add(valores, valor);
   }
@@ -132,8 +141,9 @@ t_list *paquete_deserializar(t_buffer *buffer) {
 void paquete_add(t_paquete* paquete, void* valor, uint32_t tamanio) {
 	paquete->buffer->stream = realloc(paquete->buffer->stream, paquete->buffer->size + tamanio + sizeof(uint32_t));
 
-	memcpy(paquete->buffer->stream + paquete->buffer->size, &tamanio, sizeof(uint32_t));
-	memcpy(paquete->buffer->stream + paquete->buffer->size + sizeof(uint32_t), valor, tamanio);
+	memcpy((char*) paquete->buffer->stream + paquete->buffer->size, &tamanio, sizeof(uint32_t));
+	if (tamanio > 0)
+		memcpy((char*) paquete->buffer->stream + paquete->buffer->size + sizeof(uint32_t), valor, tamanio);
 
 	paquete->buffer->size += tamanio + sizeof(uint32_t);
 }

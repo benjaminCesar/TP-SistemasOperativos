@@ -5,12 +5,14 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <stdbool.h>
+#include <pthread.h>
 #include <commons/collections/list.h>
 
 typedef struct {
     int socket_fd;       // conexión ya establecida con ese MS
     uint32_t base;       // dirección física donde empieza este MS
     uint32_t size;       // tamaño de este MS
+    pthread_mutex_t mutex_socket; // serializa send+recv sobre esta conexión
 } t_memory_stick_entry;
 
 t_memory_stick_entry* memory_stick_entry_create(int socket_fd, uint32_t base, uint32_t size);

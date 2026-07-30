@@ -1,8 +1,10 @@
 #include "../include/globals.h"
+#include <signal.h>
 
 static void cargar_configuracion(char* path_config);
 static void iniciar_logger_io();
 static void conectarse_a_kernel_scheduler();
+static void registrar_interfaz_io();
 static void esperar_peticiones_kernel_scheduler();
 static void procesar_peticion(t_paquete* paquete);
 static void atender_sleep(t_paquete* paquete);
@@ -13,6 +15,7 @@ static void enviar_respuesta_stdin(uint32_t pid, uint32_t cantidad, char* conten
 static void finalizar_modulo();
 
 int main(int argc, char* argv[]) {
+    signal(SIGPIPE, SIG_IGN);
     if (argc < 3) {
         fprintf(stderr, "Uso: ./bin/io [Archivo Config] [Tipo]\n");
         return EXIT_FAILURE;
@@ -32,6 +35,7 @@ int main(int argc, char* argv[]) {
     log_info(logger, "Modulo IO iniciado - Tipo: %s", io_tipo_to_string(tipo_io));
 
     conectarse_a_kernel_scheduler();
+    registrar_interfaz_io();
     log_info(logger, "## Conectado a Kernel Scheduler");
 
     esperar_peticiones_kernel_scheduler();
@@ -72,6 +76,7 @@ static void conectarse_a_kernel_scheduler() {
 
     do {
         ks_cliente = crear_conexion(config_io.ip_ks, config_io.puerto_ks, logger);
+        if (ks_cliente < 0) usleep(250000);
     } while (ks_cliente < 0);
 
     t_handshake* handshake = handshake_create(IO);
@@ -90,6 +95,22 @@ static void conectarse_a_kernel_scheduler() {
     err = recv(ks_cliente, &respuesta, sizeof(uint8_t), MSG_WAITALL);
     if (err <= 0 || !respuesta) {
         log_error(logger, "Kernel Scheduler rechazo o no respondio el handshake");
+        finalizar_modulo();
+        abort();
+    }
+}
+
+static void registrar_interfaz_io() {
+    t_io_registro* registro = io_registro_create(tipo_io);
+    t_paquete* paquete = paquete_create(REGISTRAR_IO, io_registro_serializar(registro));
+
+    int enviados = paquete_send(paquete, ks_cliente);
+    paquete_destroy(paquete);
+    io_registro_destroy(registro);
+
+    if (enviados <= 0) {
+        log_error(logger, "No se pudo registrar la interfaz %s en Kernel Scheduler",
+                  io_tipo_to_string(tipo_io));
         finalizar_modulo();
         abort();
     }
@@ -135,7 +156,7 @@ static void procesar_peticion(t_paquete* paquete) {
 }
 
 static void atender_sleep(t_paquete* paquete) {
-    if (tipo_io != SLEEP) {
+    if (tipo_io != IO_TIPO_SLEEP) {
         log_warning(logger, "Se recibio IO_SLEEP_REQUEST pero este modulo es %s", io_tipo_to_string(tipo_io));
         return;
     }
@@ -154,7 +175,7 @@ static void atender_sleep(t_paquete* paquete) {
 }
 
 static void atender_stdin(t_paquete* paquete) {
-    if (tipo_io != STDIN) {
+    if (tipo_io != IO_TIPO_STDIN) {
         log_warning(logger, "Se recibio IO_STDIN_REQUEST pero este modulo es %s", io_tipo_to_string(tipo_io));
         return;
     }
@@ -164,14 +185,31 @@ static void atender_stdin(t_paquete* paquete) {
     log_info(logger, "## PID: %u - Inicio de IO", request->pid);
     log_info(logger, "## PID: %u - Ingrese %u caracteres:", request->pid, request->cantidad);
 
-    char* buffer = calloc(request->cantidad + 1, sizeof(char));
+    char* buffer = calloc((size_t) request->cantidad + 1, sizeof(char));
+    if (buffer == NULL) {
+        log_error(logger, "No se pudo reservar el buffer para STDIN del PID %u", request->pid);
+        io_stdin_request_destroy(request);
+        return;
+    }
+
     char* linea = NULL;
     size_t tamanio_linea = 0;
 
-    getline(&linea, &tamanio_linea, stdin);
-    linea[strcspn(linea, "\n")] = '\0';
+    ssize_t leidos = getline(&linea, &tamanio_linea, stdin);
+    if (leidos < 0) {
+        log_warning(logger, "STDIN finalizó sin recibir entrada; se completará con \\0");
+        free(linea);
+        linea = calloc(1, 1);
+        if (linea == NULL) {
+            free(buffer);
+            io_stdin_request_destroy(request);
+            return;
+        }
+    } else {
+        linea[strcspn(linea, "\n")] = '\0';
+    }
 
-    uint32_t cantidad_a_copiar = strlen(linea);
+    uint32_t cantidad_a_copiar = (uint32_t) strlen(linea);
     if (cantidad_a_copiar > request->cantidad) {
         cantidad_a_copiar = request->cantidad;
     }
@@ -188,7 +226,7 @@ static void atender_stdin(t_paquete* paquete) {
 }
 
 static void atender_stdout(t_paquete* paquete) {
-    if (tipo_io != STDOUT) {
+    if (tipo_io != IO_TIPO_STDOUT) {
         log_warning(logger, "Se recibio IO_STDOUT_REQUEST pero este modulo es %s", io_tipo_to_string(tipo_io));
         return;
     }

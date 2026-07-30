@@ -14,7 +14,7 @@ typedef enum {
 typedef struct {
     t_tipo_resultado tipo;
     bool             modifico_pc;      /* true si execute ya actualizó el PC */
-    uint32_t         direccion_fisica; /* se usa en syscalls que requieren traduccion */
+    uint32_t         direccion_fisica; /* valor de dirección validado; en IO se conserva la lógica */
     uint32_t         tamanio;          /* se usa en syscalls que requieren traduccion */
 } t_resultado_execute;
 

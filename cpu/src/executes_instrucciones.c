@@ -29,24 +29,27 @@ t_resultado_execute* execute_mov_in(t_instruccion* instruccion) {
     pthread_mutex_lock(&cpu_estado->mutex);
     uint32_t direccion_logica = contexto_leer_registro(cpu_estado->contexto_pendiente, "SI");
     uint32_t tamanio_a_leer = contexto_tamanio_registro(cpu_estado->contexto_pendiente, registro);
-    
-    // traducir direccion
-    traducir_direccion_result* resultado_traduccion = traducir_direccion_logica(direccion_logica, tamanio_a_leer);
-    
-    // retornar en caso de seg_fault
-    if (resultado_traduccion->tipo == RES_SEG_FAULT) {
-        log_warning(logger, "PID: %u - SEG_FAULT en MOV IN - Direccion Logica: %d", instruccion->pid, direccion_logica);
+    traducir_direccion_result* resultado_traduccion =
+        traducir_direccion_logica(direccion_logica, tamanio_a_leer);
+    pthread_mutex_unlock(&cpu_estado->mutex);
+
+    if (resultado_traduccion == NULL || resultado_traduccion->tipo == RES_SEG_FAULT) {
+        log_warning(logger, "PID: %u - SEG_FAULT en MOV IN - Direccion Logica: %u",
+                    instruccion->pid, direccion_logica);
         traducir_direccion_result_destroy(resultado_traduccion);
-        pthread_mutex_unlock(&cpu_estado->mutex);
         return resultado_execute_create(RES_SEG_FAULT, false);
     }
 
     uint32_t direccion_fisica = resultado_traduccion->direccion_fisica;
     traducir_direccion_result_destroy(resultado_traduccion);
 
-    // buscar en los MS correspondientes a esa direccion y leer el dato
-    uint32_t dato_leido = leer_en_ms(instruccion->pid,direccion_fisica, tamanio_a_leer);
+    uint32_t dato_leido = 0;
+    if (!leer_bytes_en_ms(instruccion->pid, direccion_fisica,
+                          &dato_leido, tamanio_a_leer)) {
+        return resultado_execute_create(RES_SEG_FAULT, false);
+    }
 
+    pthread_mutex_lock(&cpu_estado->mutex);
     contexto_escribir_registro(cpu_estado->contexto_pendiente, registro, dato_leido);
     pthread_mutex_unlock(&cpu_estado->mutex);
 
@@ -76,10 +79,9 @@ t_resultado_execute* execute_mov_out(t_instruccion* instruccion) {
     uint32_t direccion_fisica = traduccion->direccion_fisica;
     traducir_direccion_result_destroy(traduccion);
 
-    // buscar en los MS correspondientes a esa direccion y escribir el dato
-    escribir_en_ms(instruccion->pid, direccion_fisica, dato_a_escribir, tamanio_a_escribir);
-    
-    return resultado_execute_create(RES_CONTINUAR, false);
+    bool ok = escribir_en_ms(instruccion->pid, direccion_fisica,
+                             dato_a_escribir, tamanio_a_escribir);
+    return resultado_execute_create(ok ? RES_CONTINUAR : RES_SEG_FAULT, false);
     
 }
 
@@ -158,12 +160,19 @@ t_resultado_execute* execute_copy_mem(t_instruccion* instruccion) {
     traducir_direccion_result_destroy(traduccion_leer);
     traducir_direccion_result_destroy(traduccion_escribir);
 
-    // buscar en MS correspondiente a la direccion_logica_a_leer y leer la cantidad de bytes indicadas por bytes_a_copiar
-    uint32_t dato_leido = leer_en_ms(instruccion->pid, direccion_fisica_leer, bytes_a_copiar);
-    // escribir esos bytes en la MS correspondiente a la direccion_logica_a_escribir
-    escribir_en_ms(instruccion->pid, direccion_fisica_escribir, dato_leido, bytes_a_copiar);
+    void* datos = bytes_a_copiar > 0 ? malloc(bytes_a_copiar) : NULL;
+    if (bytes_a_copiar > 0 && datos == NULL) {
+        log_error(logger, "PID: %u - Sin memoria para COPY_MEM", instruccion->pid);
+        return resultado_execute_create(RES_SEG_FAULT, false);
+    }
 
-    return resultado_execute_create(RES_CONTINUAR, false);
+    bool ok = leer_bytes_en_ms(instruccion->pid, direccion_fisica_leer,
+                               datos, bytes_a_copiar) &&
+              escribir_bytes_en_ms(instruccion->pid, direccion_fisica_escribir,
+                                    datos, bytes_a_copiar);
+    free(datos);
+
+    return resultado_execute_create(ok ? RES_CONTINUAR : RES_SEG_FAULT, false);
 }
 
 /* --- SYSCALLS --- */
@@ -232,10 +241,13 @@ t_resultado_execute* execute_stdout(t_instruccion* instruccion) {
         return resultado_execute_create(RES_SEG_FAULT, false);
     }
 
-    uint32_t direccion_fisica = traduccion->direccion_fisica;
+    /* La traducción se realiza para validar el acceso. La syscall conserva
+     * la dirección lógica porque Kernel Memory es quien realiza la lectura
+     * solicitada por el Scheduler. */
     traducir_direccion_result_destroy(traduccion);
 
-    return resultado_execute_create_sobrecarga(RES_SYSCALL, false, direccion_fisica, tamanio);
+    return resultado_execute_create_sobrecarga(
+        RES_SYSCALL, false, direccion_logica, tamanio);
 }
 
 t_resultado_execute* execute_stdin(t_instruccion* instruccion) {
@@ -258,10 +270,12 @@ t_resultado_execute* execute_stdin(t_instruccion* instruccion) {
         return resultado_execute_create(RES_SEG_FAULT, false);
     }
 
-    uint32_t direccion_fisica = traduccion->direccion_fisica;
+    /* Igual que STDOUT: la CPU valida mediante la MMU, pero el Scheduler
+     * debe enviar a Kernel Memory la dirección lógica original. */
     traducir_direccion_result_destroy(traduccion);
 
-    return resultado_execute_create_sobrecarga(RES_SYSCALL, false, direccion_fisica, tamanio);
+    return resultado_execute_create_sobrecarga(
+        RES_SYSCALL, false, direccion_logica, tamanio);
 }
 
 t_resultado_execute* execute_init_proc(t_instruccion* instruccion) {
@@ -280,118 +294,147 @@ t_resultado_execute* execute_exit(t_instruccion* instruccion) {
 
 // EXTRAS (Lecturas y Escrituras)
 
-uint32_t leer_en_ms(uint32_t pid, uint32_t direccion_fisica, uint32_t tamanio_a_leer) {
-    char* dato_leido = malloc(tamanio_a_leer);
-    uint32_t offset = 0;
+static t_memory_stick_entry* buscar_stick(uint32_t direccion_fisica) {
+    pthread_mutex_lock(&mutex_memory_sticks);
+    t_memory_stick_entry* entry =
+        memory_stick_entry_find_by_direccion_fisica(memory_sticks, direccion_fisica);
+    pthread_mutex_unlock(&mutex_memory_sticks);
+    return entry;
+}
 
-    // pedir la lectura al memory stick de los bytes direccionFisica + tamanio_a_leer
-    // si direccionFisica + tamanio_a_leer supera el tamaño del memory stick, pedir la lectura hasta el limite del memory stick y luego pedir el resto al/a los memory stick siguiente
-    do {
-        // Buscar memory_stick correspondiente a esa direccion_fisica
-        pthread_mutex_lock(&mutex_memory_sticks);
-        t_memory_stick_entry* ms_entry = memory_stick_entry_find_by_direccion_fisica(memory_sticks, direccion_fisica);
-        uint32_t ms_entry_base = ms_entry->base;
-        uint32_t ms_entry_size = ms_entry->size;
-        int ms_entry_socket = ms_entry->socket_fd;
-        pthread_mutex_unlock(&mutex_memory_sticks);
-        
-        // Recalcular bytes para que el ms entienda, ya que ms arranca en byte 0
-        uint32_t offset_en_ms = direccion_fisica - ms_entry_base;
-        uint32_t bytes_a_leer_en_ms = MIN(ms_entry_size - offset_en_ms, tamanio_a_leer);
-        
-        // Enviamos la solicitud de lectura al memory stick
-        ms_request_read* request = request_read_create(offset_en_ms, bytes_a_leer_en_ms);
-        t_buffer* buffer_request = request_read_serializar(request);
-        t_paquete* paquete_request = paquete_create (MS_REQUEST_LECTURA, buffer_request);
-        paquete_send(paquete_request, ms_entry_socket);
-        paquete_destroy(paquete_request);
+bool leer_bytes_en_ms(uint32_t pid, uint32_t direccion_fisica,
+                      void* destino, uint32_t tamanio) {
+    if (tamanio == 0) return true;
+    if (destino == NULL) return false;
+
+    uint32_t direccion_inicial = direccion_fisica;
+    uint32_t procesados = 0;
+
+    while (procesados < tamanio) {
+        t_memory_stick_entry* entry = buscar_stick(direccion_fisica);
+        if (entry == NULL) {
+            log_error(logger, "PID: %u - No existe Memory Stick para dirección física %u",
+                      pid, direccion_fisica);
+            return false;
+        }
+
+        uint32_t offset_local = direccion_fisica - entry->base;
+        uint32_t disponibles = entry->size - offset_local;
+        uint32_t cantidad = MIN(disponibles, tamanio - procesados);
+        if (cantidad == 0) return false;
+
+        ms_request_read* request = request_read_create(offset_local, cantidad);
+        t_paquete* pedido = paquete_create(MS_REQUEST_LECTURA,
+                                           request_read_serializar(request));
         request_read_destroy(request);
 
-        // Esperamos la respuesta del memory stick con el dato leído
-        t_paquete* paquete_response = paquete_recv(ms_entry_socket);
-        if (paquete_response->codigo_operacion != MS_RESPONSE_LECTURA) {
-            // TODO manejar error de respuesta inesperada del memory stick
-            log_error(logger, "PID: %u - Error al recibir respuesta de lectura del Memory Stick. Codigo de operacion recibido: %d", pid, paquete_response->codigo_operacion);
-            paquete_destroy(paquete_response);
-            continue; // Volvemos a intentar la lectura del memory stick
+        pthread_mutex_lock(&entry->mutex_socket);
+        int enviados = paquete_send(pedido, entry->socket_fd);
+        paquete_destroy(pedido);
+        t_paquete* respuesta = enviados > 0 ? paquete_recv(entry->socket_fd) : NULL;
+        pthread_mutex_unlock(&entry->mutex_socket);
+
+        if (respuesta == NULL || respuesta->codigo_operacion != MS_RESPONSE_LECTURA) {
+            log_error(logger, "PID: %u - Falló lectura en Memory Stick", pid);
+            paquete_destroy(respuesta);
+            return false;
         }
-        ms_response_read* response = response_read_deserializar(paquete_response->buffer);
-        if (response->tamanio_leido != bytes_a_leer_en_ms) log_warning(logger, "PID: %u - Inconsistencia en bytes leidos: %u != %u", pid, request->tamanio_a_leer_local, bytes_a_leer_en_ms);
-        memcpy(dato_leido + offset, response->datos_leidos, bytes_a_leer_en_ms);
-        paquete_destroy(paquete_response);
-        response_read_destroy(response);
 
-        log_debug(logger, "PID: %u - Acción: LEER - Dirección Física: %u - Valor: %s", pid, direccion_fisica, dato_leido);
-        offset           += bytes_a_leer_en_ms;
-        tamanio_a_leer   -= bytes_a_leer_en_ms;
-        direccion_fisica += bytes_a_leer_en_ms;        
-    } while (tamanio_a_leer > 0);
+        ms_response_read* payload = response_read_deserializar(respuesta->buffer);
+        paquete_destroy(respuesta);
+        if (payload == NULL || payload->tamanio_leido != cantidad) {
+            log_error(logger, "PID: %u - Lectura incompleta en Memory Stick", pid);
+            response_read_destroy(payload);
+            return false;
+        }
 
+        memcpy((char*) destino + procesados, payload->datos_leidos, cantidad);
+        response_read_destroy(payload);
+        procesados += cantidad;
+        direccion_fisica += cantidad;
+    }
+
+    log_info(logger, "PID: %u - Acción: LEER - Dirección Física: %u - Tamaño: %u",
+             pid, direccion_inicial, tamanio);
+    return true;
+}
+
+bool escribir_bytes_en_ms(uint32_t pid, uint32_t direccion_fisica,
+                          const void* origen, uint32_t tamanio) {
+    if (tamanio == 0) return true;
+    if (origen == NULL) return false;
+
+    uint32_t direccion_inicial = direccion_fisica;
+    uint32_t procesados = 0;
+
+    while (procesados < tamanio) {
+        t_memory_stick_entry* entry = buscar_stick(direccion_fisica);
+        if (entry == NULL) {
+            log_error(logger, "PID: %u - No existe Memory Stick para dirección física %u",
+                      pid, direccion_fisica);
+            return false;
+        }
+
+        uint32_t offset_local = direccion_fisica - entry->base;
+        uint32_t disponibles = entry->size - offset_local;
+        uint32_t cantidad = MIN(disponibles, tamanio - procesados);
+        if (cantidad == 0) return false;
+
+        ms_request_write* request = request_write_create(
+            offset_local, cantidad, (char*) origen + procesados);
+        t_paquete* pedido = paquete_create(MS_REQUEST_ESCRITURA,
+                                           request_write_serializar(request));
+        request_write_destroy(request);
+
+        pthread_mutex_lock(&entry->mutex_socket);
+        int enviados = paquete_send(pedido, entry->socket_fd);
+        paquete_destroy(pedido);
+        t_paquete* respuesta = enviados > 0 ? paquete_recv(entry->socket_fd) : NULL;
+        pthread_mutex_unlock(&entry->mutex_socket);
+
+        if (respuesta == NULL || respuesta->codigo_operacion != MS_RESPONSE_ESCRITURA) {
+            log_error(logger, "PID: %u - Falló escritura en Memory Stick", pid);
+            paquete_destroy(respuesta);
+            return false;
+        }
+
+        ms_response_write* payload = response_write_deserializar(respuesta->buffer);
+        paquete_destroy(respuesta);
+        if (payload == NULL || payload->resultado != 0) {
+            log_error(logger, "PID: %u - Memory Stick rechazó escritura", pid);
+            response_write_destroy(payload);
+            return false;
+        }
+        response_write_destroy(payload);
+
+        procesados += cantidad;
+        direccion_fisica += cantidad;
+    }
+
+    log_info(logger, "PID: %u - Acción: ESCRIBIR - Dirección Física: %u - Tamaño: %u",
+             pid, direccion_inicial, tamanio);
+    return true;
+}
+
+uint32_t leer_en_ms(uint32_t pid, uint32_t direccion_fisica,
+                    uint32_t tamanio_a_leer) {
     uint32_t valor = 0;
-    memcpy(&valor, dato_leido, tamanio_a_leer);
-    
-    log_info(logger, "PID: %u - Acción: LEER - Dirección Física: %u - Valor: %u", pid, direccion_fisica, valor);
-
-    free(dato_leido);
+    if (tamanio_a_leer > sizeof(valor)) {
+        log_error(logger, "PID: %u - Tamaño de registro inválido: %u",
+                  pid, tamanio_a_leer);
+        return 0;
+    }
+    if (!leer_bytes_en_ms(pid, direccion_fisica, &valor, tamanio_a_leer)) return 0;
     return valor;
 }
 
-void escribir_en_ms(uint32_t pid, uint32_t direccion_fisica, uint32_t dato_a_escribir, uint32_t tamanio_a_escribir) {
-    char* dato_serializado = malloc(tamanio_a_escribir);
-    memcpy(dato_serializado, &dato_a_escribir, tamanio_a_escribir);
-    log_debug(logger, "PID: %u - Acción: Escribir - Dato serializado: %s", pid, dato_serializado);
-    uint32_t offset = 0;
-
-    // pedir la escritura al memory stick de los bytes direccionFisica + tamanio_a_escribir
-    // si direccionFisica + tamanio_a_escribir supera el tamaño del memory stick, pedir la escritura hasta el limite del memory stick y luego pedir el resto al/a los memory stick siguiente
-    do {
-        // Buscar memory_stick correspondiente a esa direccion_fisica
-        pthread_mutex_lock(&mutex_memory_sticks);
-        t_memory_stick_entry* ms_entry = memory_stick_entry_find_by_direccion_fisica(memory_sticks, direccion_fisica);
-        uint32_t ms_entry_base = ms_entry->base;
-        uint32_t ms_entry_size = ms_entry->size;
-        int ms_entry_socket = ms_entry->socket_fd;
-        pthread_mutex_unlock(&mutex_memory_sticks);
-
-        uint32_t offset_en_ms = direccion_fisica - ms_entry_base;
-        uint32_t bytes_a_escribir_en_ms = MIN(ms_entry_size - offset_en_ms, tamanio_a_escribir);
-        char* dato_a_escribir_en_ms = malloc(bytes_a_escribir_en_ms);
-        memcpy(dato_a_escribir_en_ms, dato_serializado + offset, bytes_a_escribir_en_ms);
-        log_debug(logger, "PID: %u - Acción: Escribir - Dato a escribir en MS: %s", pid, dato_a_escribir_en_ms);
-
-        // Enviamos la solicitud de escritura al memory stick correspondiente a esa dirección física
-        ms_request_write* request = request_write_create(offset_en_ms, bytes_a_escribir_en_ms, dato_a_escribir_en_ms);
-        t_buffer* buffer_request = request_write_serializar(request);
-        t_paquete* paquete_request = paquete_create(MS_REQUEST_ESCRITURA, buffer_request);
-        paquete_send(paquete_request, ms_entry_socket);
-        paquete_destroy(paquete_request);
-        request_write_destroy(request);
-        free(dato_a_escribir_en_ms);
-
-        // Esperamos la respuesta del memory stick confirmando que se escribió el dato
-        t_paquete* paquete_response = paquete_recv(ms_entry_socket);
-        if (paquete_response->codigo_operacion != MS_RESPONSE_ESCRITURA) {
-            log_error(logger, "PID: %u - Error al recibir respuesta de escritura del MS. Codigo: %d", pid, paquete_response->codigo_operacion);
-            paquete_destroy(paquete_response);
-            continue; // Volvemos a intentar escribir en el memory stick
-        }
-        ms_response_write* response = response_write_deserializar(paquete_response->buffer);
-        if (response->resultado != 0) {
-            log_error(logger, "PID: %u - Error al escribir en el MS. El MS respondió con resultado: %d", pid, response->resultado);
-            response_write_destroy(response);
-            continue; // Volvemos a intentar escribir en el memory stick
-        }
-        paquete_destroy(paquete_response);
-        response_write_destroy(response);
-        
-        log_debug(logger, "PID: %u - Acción: ESCRIBIR - Dirección Física: %u - Valor: %s", pid, direccion_fisica, dato_serializado + offset);
-        offset             += bytes_a_escribir_en_ms;
-        tamanio_a_escribir -= bytes_a_escribir_en_ms;
-        direccion_fisica   += bytes_a_escribir_en_ms;
-
-    } while (tamanio_a_escribir > 0);
-
-    log_info(logger, "PID: %u - Acción: ESCRIBIR - Dirección Física: %u - Valor: %u", pid, direccion_fisica, dato_a_escribir);
-
-    free(dato_serializado);
+bool escribir_en_ms(uint32_t pid, uint32_t direccion_fisica,
+                    uint32_t dato_a_escribir, uint32_t tamanio_a_escribir) {
+    if (tamanio_a_escribir > sizeof(dato_a_escribir)) {
+        log_error(logger, "PID: %u - Tamaño de registro inválido: %u",
+                  pid, tamanio_a_escribir);
+        return false;
+    }
+    return escribir_bytes_en_ms(pid, direccion_fisica,
+                                &dato_a_escribir, tamanio_a_escribir);
 }

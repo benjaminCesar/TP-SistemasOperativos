@@ -3,7 +3,7 @@
 
 #include "globals.h"
 
-void* escuchar_km();
+void* escuchar_km(void* arg);
 int conectarse_a_memory_stick(char* ip, char* puerto);
 
 #endif

@@ -8,6 +8,8 @@ t_config* config = NULL;
 int fd_kernel_scheduler = -1;
 int fd_swap             = -1;
 int fd_escucha          = -1;
+pthread_mutex_t mutex_fd_kernel_scheduler = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t mutex_envios_cpus = PTHREAD_MUTEX_INITIALIZER;
 
 t_lista* lista_cpus = NULL;
 t_lista* lista_procesos = NULL;

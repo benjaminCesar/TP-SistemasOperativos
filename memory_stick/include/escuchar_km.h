@@ -3,6 +3,6 @@
 
 #include "globals.h"
 
-void* escuchar_km();
+void* escuchar_km(void* arg);
 
 #endif

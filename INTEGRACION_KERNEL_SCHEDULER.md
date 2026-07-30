@@ -1,0 +1,6 @@
+# Integración Kernel Scheduler
+
+La documentación consolidada y vigente se encuentra en:
+
+- [`INTEGRACION_KERNEL_SCHEDULER_COMPLETO.md`](INTEGRACION_KERNEL_SCHEDULER_COMPLETO.md)
+- [`CHECKLIST_KERNEL_SCHEDULER_PRUEBAS.md`](CHECKLIST_KERNEL_SCHEDULER_PRUEBAS.md)

@@ -6,6 +6,18 @@
 #include <string.h>
 #include <tads/buffer.h>
 
+
+typedef enum {
+    IO_TIPO_STDIN = 0,
+    IO_TIPO_STDOUT = 1,
+    IO_TIPO_SLEEP = 2,
+    IO_TIPO_INVALIDO = -1
+} t_tipo_interfaz_io;
+
+typedef struct {
+    t_tipo_interfaz_io tipo;
+} t_io_registro;
+
 typedef struct {
     uint32_t pid;
     uint32_t tiempo_ms;
@@ -31,6 +43,11 @@ typedef struct {
 typedef struct {
     uint32_t pid;
 } t_io_fin;
+
+t_io_registro* io_registro_create(t_tipo_interfaz_io tipo);
+void io_registro_destroy(t_io_registro* payload);
+t_buffer* io_registro_serializar(t_io_registro* payload);
+t_io_registro* io_registro_deserializar(t_buffer* buffer);
 
 t_io_sleep* io_sleep_create(uint32_t pid, uint32_t tiempo_ms);
 void io_sleep_destroy(t_io_sleep* payload);

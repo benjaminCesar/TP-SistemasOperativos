@@ -43,7 +43,7 @@ typedef struct {
     uint32_t pid;
 } t_finalizar_proceso;
 
-t_finalizar_proceso* finalizar_proceso_create(t_buffer* pid);
+t_finalizar_proceso* finalizar_proceso_create(uint32_t pid);
 t_finalizar_proceso* finalizar_proceso_deserializar(t_buffer* buffer);
 t_buffer* finalizar_proceso_serializar(t_finalizar_proceso* t);
 void finalizar_proceso_destroy(t_finalizar_proceso* t);

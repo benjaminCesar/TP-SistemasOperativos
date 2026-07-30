@@ -1,5 +1,25 @@
 #include <tads/io_payload.h>
 
+t_io_registro* io_registro_create(t_tipo_interfaz_io tipo) {
+    t_io_registro* payload = malloc(sizeof(t_io_registro));
+    payload->tipo = tipo;
+    return payload;
+}
+
+void io_registro_destroy(t_io_registro* payload) {
+    free(payload);
+}
+
+t_buffer* io_registro_serializar(t_io_registro* payload) {
+    t_buffer* buffer = buffer_create(sizeof(uint32_t));
+    buffer_add_uint32(buffer, (uint32_t) payload->tipo);
+    return buffer;
+}
+
+t_io_registro* io_registro_deserializar(t_buffer* buffer) {
+    return io_registro_create((t_tipo_interfaz_io) buffer_read_uint32(buffer));
+}
+
 t_io_sleep* io_sleep_create(uint32_t pid, uint32_t tiempo_ms) {
     t_io_sleep* payload = malloc(sizeof(t_io_sleep));
     payload->pid = pid;

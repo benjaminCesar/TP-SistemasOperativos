@@ -53,6 +53,7 @@ t_buffer* response_read_serializar(ms_response_read* response){
 }
 
 void response_read_destroy(ms_response_read* response){
+    if (response == NULL) return;
     free(response->datos_leidos);
     free(response);
 }

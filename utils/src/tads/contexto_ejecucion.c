@@ -12,7 +12,12 @@ t_contexto_ejecucion* contexto_ejecucion_create(uint32_t pid) {
 }
 
 void contexto_ejecucion_destroy(t_contexto_ejecucion* ctx) {
-    list_destroy_and_destroy_elements(ctx->tabla_segmentos, free);
+    for (int i = 0; i < list_size(ctx->tabla_segmentos); i++) {
+        t_segmento* segmento = list_get(ctx->tabla_segmentos, i);
+        free(segmento->bloques_swap);
+        free(segmento);
+    }
+    list_destroy(ctx->tabla_segmentos);
     free(ctx);
 }
 
@@ -29,12 +34,23 @@ void contexto_ejecucion_actualizar(t_contexto_ejecucion* destino, t_contexto_eje
     destino->CX  = origen->CX;
     destino->DX  = origen->DX;
 
-    list_destroy_and_destroy_elements(destino->tabla_segmentos, free);
+    for (int i = 0; i < list_size(destino->tabla_segmentos); i++) {
+        t_segmento* segmento = list_get(destino->tabla_segmentos, i);
+        free(segmento->bloques_swap);
+        free(segmento);
+    }
+    list_destroy(destino->tabla_segmentos);
     destino->tabla_segmentos = list_create();
     for (int i = 0; i < list_size(origen->tabla_segmentos); i++) {
         t_segmento* orig = list_get(origen->tabla_segmentos, i);
         t_segmento* copia = malloc(sizeof(t_segmento));
         *copia = *orig;
+        copia->bloques_swap = NULL;
+        if (orig->num_bloques_swap > 0 && orig->bloques_swap != NULL) {
+            copia->bloques_swap = malloc(orig->num_bloques_swap * sizeof(uint32_t));
+            memcpy(copia->bloques_swap, orig->bloques_swap,
+                   orig->num_bloques_swap * sizeof(uint32_t));
+        }
         list_add(destino->tabla_segmentos, copia);
     }
 }
@@ -61,7 +77,7 @@ t_buffer* contexto_ejecucion_serializar(t_contexto_ejecucion* ctx) {
     buffer_add_uint8(buf, ctx->DX);
 
     buffer_add_uint32(buf, n_segs);
-    for (int i = 0; i < n_segs; i++) {
+    for (uint32_t i = 0; i < n_segs; i++) {
         t_segmento* seg = list_get(ctx->tabla_segmentos, i);
         buffer_add_uint32(buf, seg->id);
         buffer_add_uint32(buf, seg->base);
@@ -88,11 +104,14 @@ t_contexto_ejecucion* contexto_ejecucion_deserializar(t_buffer* buf) {
     ctx->DX  = buffer_read_uint8(buf);
 
     uint32_t n_segs = buffer_read_uint32(buf);
-    for (int i = 0; i < n_segs; i++) {
+    for (uint32_t i = 0; i < n_segs; i++) {
         t_segmento* seg = malloc(sizeof(t_segmento));
         seg->id     = buffer_read_uint32(buf);
         seg->base   = buffer_read_uint32(buf);
         seg->limite = buffer_read_uint32(buf);
+        seg->suspendido = false;
+        seg->bloques_swap = NULL;
+        seg->num_bloques_swap = 0;
         list_add(ctx->tabla_segmentos, seg);
     }
 

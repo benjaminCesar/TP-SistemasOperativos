@@ -1,6 +1,7 @@
 #include "../include/escuchar_km.h"
 
-void* escuchar_km() {
+void* escuchar_km(void* arg) {
+    (void) arg;
     while (1) {
         t_paquete* paquete = NULL;
         t_recv_status status = paquete_recv_con_status(km_cliente, &paquete);
@@ -49,6 +50,12 @@ void* escuchar_km() {
                 instruccion_a_interpretar_destroy(instruccion);
                 break;
 
+
+            case MEMORIA_OK:
+                /* En el contrato CPU-KM, MEMORIA_OK confirma GUARDAR_CONTEXTO. */
+                sem_post(&cpu_estado->sem_contexto_guardado);
+                break;
+
             case MEMORY_STICK_ALTA:
                 log_debug(logger, "Mensaje recibido de KERNEL_MEMORY con codigo de operacion MEMORY_STICK_ALTA");
                 t_memory_stick_alta* ms_alta = memory_stick_alta_deserializar(paquete->buffer);
@@ -67,6 +74,17 @@ void* escuchar_km() {
                 memory_stick_alta_destroy(ms_alta);
                 break;
 
+
+            case MEMORY_STICK_BAJA: {
+                uint32_t id_stick = buffer_read_uint32(paquete->buffer);
+                log_warning(logger, "Memory Stick %u desconectado; el Scheduler finalizará por memoria corrupta", id_stick);
+                break;
+            }
+
+            case MEMORIA_ERROR:
+                log_error(logger, "Kernel Memory respondió MEMORIA_ERROR");
+                sem_post(&cpu_estado->sem_contexto_guardado);
+                break;
             default:
                 log_debug(logger, "Mensaje recibido de KERNEL_MEMORY con codigo de operacion desconocido: %d", paquete->codigo_operacion);
                 break;
@@ -85,6 +103,7 @@ int conectarse_a_memory_stick(char* ip, char* puerto) {
     log_debug(logger, "Aguardando que MEMORY_STICK inicie el servidor");
     do {
         ms_cliente = crear_conexion(ip, puerto, logger);
+        if (ms_cliente < 0) usleep(200000);
     } while (ms_cliente < 0);
 
     t_handshake* ms_handshake = handshake_create(CPU);
@@ -107,8 +126,18 @@ int conectarse_a_memory_stick(char* ip, char* puerto) {
     }
     if (!respuesta) {
         log_debug(logger, "MEMORY_STICK rechazo el handshake. Respuesta: %d", respuesta);
-
+        close(ms_cliente);
         return -1;
     }
+
+    t_buffer* registro_buffer = buffer_create(sizeof(uint32_t));
+    buffer_add_uint32(registro_buffer, (uint32_t) cpu_id);
+    t_paquete* registro = paquete_create(REGISTRAR_CPU, registro_buffer);
+    if (paquete_send(registro, ms_cliente) <= 0) {
+        paquete_destroy(registro);
+        close(ms_cliente);
+        return -1;
+    }
+    paquete_destroy(registro);
     return ms_cliente;
 }

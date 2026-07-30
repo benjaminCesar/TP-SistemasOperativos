@@ -2,13 +2,14 @@
 #include "../include/escuchar_ks.h"
 #include "../include/escuchar_km.h"
 #include "../include/ciclo_instruccion.h"
+#include <signal.h>
 
 void cargar_configuracion(char* path_config);
-void iniciar_logger();
-void conectarse_a_kernel_scheduler();
-void conectarse_a_kernel_memory();
-void solicitar_contexto_ejecucion();
-void finalizar_modulo();
+void iniciar_logger(void);
+void conectarse_a_kernel_scheduler(void);
+void conectarse_a_kernel_memory(void);
+void solicitar_contexto_ejecucion(void);
+void finalizar_modulo(void);
 
 /*
 MODULO: CPU
@@ -16,6 +17,12 @@ MODULO: CPU
 	CLIENTE DE: KERNEL_SCHEDULER, KERNEL_MEMORY, MEMORY_STICKs
 */
 int main(int argc, char* argv[]) {
+    signal(SIGPIPE, SIG_IGN);
+    if (argc != 3) {
+        fprintf(stderr, "Uso: ./bin/cpu [Archivo Config] [Identificador]\n");
+        return EXIT_FAILURE;
+    }
+
     cpu_id = atoi(argv[2]);
 
     cargar_configuracion(argv[1]);
@@ -33,9 +40,13 @@ int main(int argc, char* argv[]) {
     //conectar a kernel_scheduler
     conectarse_a_kernel_scheduler();
     log_debug(logger, "Conectado a Kernel Scheduler");
-    int err = send(ks_cliente, &cpu_id, sizeof(cpu_id), 0); // Se envia CPU Id a KERNEL_SCHEDULER
+    t_buffer* registro_ks_buffer = buffer_create(sizeof(uint32_t));
+    buffer_add_uint32(registro_ks_buffer, (uint32_t) cpu_id);
+    t_paquete* registro_ks = paquete_create(REGISTRAR_CPU, registro_ks_buffer);
+    int err = paquete_send(registro_ks, ks_cliente);
+    paquete_destroy(registro_ks);
     if (err <= 0) {
-        log_debug(logger, "Error al enviar CPU ID a KERNEL_SCHEDULER");
+        log_debug(logger, "Error al registrar CPU ID en KERNEL_SCHEDULER");
 
         finalizar_modulo();
         abort();
@@ -44,9 +55,13 @@ int main(int argc, char* argv[]) {
     //conectar a kernel_memory
     conectarse_a_kernel_memory();
     log_debug(logger, "Conectado a Kernel Memory");
-    err = send(km_cliente, &cpu_id, sizeof(cpu_id), 0); // Se envia CPU Id a KERNEL_SCHEDULER
+    t_buffer* registro_km_buffer = buffer_create(sizeof(uint32_t));
+    buffer_add_uint32(registro_km_buffer, (uint32_t) cpu_id);
+    t_paquete* registro_km = paquete_create(REGISTRAR_CPU, registro_km_buffer);
+    err = paquete_send(registro_km, km_cliente);
+    paquete_destroy(registro_km);
     if (err <= 0) {
-        log_debug(logger, "Error al enviar CPU ID a KERNEL_MEMORY");
+        log_debug(logger, "Error al registrar CPU ID en KERNEL_MEMORY");
 
         finalizar_modulo();
         abort();
@@ -83,12 +98,12 @@ int main(int argc, char* argv[]) {
 
     // Hilo de escucha de KERNEL_SCHEDULER
     pthread_t hilo_escucha_ks;
-    pthread_create(&hilo_escucha_ks, NULL, (void*) escuchar_ks, NULL);
+    pthread_create(&hilo_escucha_ks, NULL, escuchar_ks, NULL);
     pthread_detach(hilo_escucha_ks);
 
     // Hilo de escucha de KERNEL_MEMORY
     pthread_t hilo_escucha_km;
-    pthread_create(&hilo_escucha_km, NULL, (void*) escuchar_km, NULL);
+    pthread_create(&hilo_escucha_km, NULL, escuchar_km, NULL);
     pthread_detach(hilo_escucha_km);
 
     // Ciclo de vida del modulo CPU
@@ -137,6 +152,7 @@ void conectarse_a_kernel_scheduler() {
     log_debug(logger, "Aguardando que KERNEL_SCHEDULER inicie el servidor");
     do {
         ks_cliente = crear_conexion(config_cpu.ip_ks, config_cpu.puerto_ks, logger);
+        if (ks_cliente < 0) usleep(200000);
     } while (ks_cliente < 0);
 
     t_handshake* ks_handshake = handshake_create(CPU);
@@ -173,6 +189,7 @@ void conectarse_a_kernel_memory() {
     log_debug(logger, "Aguardando que KERNEL_MEMORY inicie el servidor");
     do {
         km_cliente = crear_conexion(config_cpu.ip_km, config_cpu.puerto_km, logger);
+        if (km_cliente < 0) usleep(200000);
     } while (km_cliente < 0);
 
     t_handshake* km_handshake = handshake_create(CPU);

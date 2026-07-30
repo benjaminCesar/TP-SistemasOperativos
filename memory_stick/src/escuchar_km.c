@@ -1,38 +1,51 @@
 #include "../include/escuchar_km.h"
 
-void* escuchar_km() {
+static bool rango_valido(uint32_t direccion, uint32_t tamanio) {
+    return direccion <= ms_tamanio && tamanio <= ms_tamanio - direccion;
+}
+
+void* escuchar_km(void* arg) {
+    (void) arg;
+
     while (1) {
         t_paquete* paquete = NULL;
         t_recv_status status = paquete_recv_con_status(km_cliente, &paquete);
-        switch (status) {
-            case RECV_DESCONEXION:
-                log_debug(logger, "KERNEL_MEMORY se desconectó. Finalizando escucha.");
-                return NULL; // Salimos del hilo de escucha
-            case RECV_ERROR:
-                log_debug(logger, "Error al recibir paquete de KERNEL_MEMORY.");
-                continue; // Volvemos a empezar el ciclo de escucha a pesar del error
-            default:
-                break; // Continuamos con el procesamiento del paquete recibido
+        if (status == RECV_DESCONEXION) {
+            log_warning(logger, "Kernel Memory se desconectó");
+            return NULL;
+        }
+        if (status == RECV_ERROR) {
+            log_error(logger, "Error al recibir paquete de Kernel Memory");
+            return NULL;
         }
 
         switch (paquete->codigo_operacion) {
             case LEER_STICK: {
                 t_leer_stick* req = leer_stick_deserializar(paquete->buffer);
-                paquete_destroy(paquete);
+                bool valido = req != NULL && rango_valido(req->dir_fisica, req->tamanio);
+                void* datos = valido && req->tamanio > 0 ? malloc(req->tamanio) : NULL;
+                if (valido && req->tamanio > 0 && datos == NULL) valido = false;
 
-                char* datos = malloc(req->tamanio);
-                pthread_mutex_lock(&mutex_memoria);
-                usleep(config_ms.memory_delay * 1000);
-                memcpy(datos, memoria + req->dir_fisica, req->tamanio);
-                log_info(logger, "## Lectura de %u bytes", req->tamanio);
-                pthread_mutex_unlock(&mutex_memoria);
+                if (valido) {
+                    pthread_mutex_lock(&mutex_memoria);
+                    usleep((useconds_t) config_ms.memory_delay * 1000);
+                    if (req->tamanio > 0)
+                        memcpy(datos, memoria + req->dir_fisica, req->tamanio);
+                    pthread_mutex_unlock(&mutex_memoria);
+                    log_info(logger, "## Lectura de %u bytes", req->tamanio);
+                }
 
-                t_buffer* buffer = buffer_create(req->tamanio);
-                buffer_add(buffer, datos, req->tamanio);
-                t_paquete* paquete_response = paquete_create(MEMORIA_OK, buffer);
-                paquete_send(paquete_response, km_cliente);
-                paquete_destroy(paquete_response);
-
+                t_paquete* respuesta = NULL;
+                if (valido) {
+                    t_buffer* buffer = buffer_create(req->tamanio);
+                    if (req->tamanio > 0) buffer_add(buffer, datos, req->tamanio);
+                    respuesta = paquete_create(MEMORIA_OK, buffer);
+                } else {
+                    log_error(logger, "Lectura de Kernel Memory fuera de rango");
+                    respuesta = paquete_create(MEMORIA_ERROR, buffer_create(0));
+                }
+                paquete_send(respuesta, km_cliente);
+                paquete_destroy(respuesta);
                 free(datos);
                 leer_stick_destroy(req);
                 break;
@@ -40,31 +53,33 @@ void* escuchar_km() {
 
             case ESCRIBIR_STICK: {
                 t_escribir_stick* req = escribir_stick_deserializar(paquete->buffer);
-                paquete_destroy(paquete);
+                bool valido = req != NULL && rango_valido(req->dir_fisica, req->tamanio);
 
-                pthread_mutex_lock(&mutex_memoria);
-                usleep(config_ms.memory_delay * 1000);
-                memcpy(memoria + req->dir_fisica, req->datos, req->tamanio);
-                log_info(logger, "## Escritura de %u bytes", req->tamanio);
-                pthread_mutex_unlock(&mutex_memoria);
+                if (valido) {
+                    pthread_mutex_lock(&mutex_memoria);
+                    usleep((useconds_t) config_ms.memory_delay * 1000);
+                    if (req->tamanio > 0)
+                        memcpy(memoria + req->dir_fisica, req->datos, req->tamanio);
+                    pthread_mutex_unlock(&mutex_memoria);
+                    log_info(logger, "## Escritura de %u bytes", req->tamanio);
+                } else {
+                    log_error(logger, "Escritura de Kernel Memory fuera de rango");
+                }
 
-                t_buffer* buffer = buffer_create(0);
-                t_paquete* paquete_response = paquete_create(MEMORIA_OK, buffer);
-                paquete_send(paquete_response, km_cliente);
-                paquete_destroy(paquete_response);
-
+                t_paquete* respuesta = paquete_create(
+                    valido ? MEMORIA_OK : MEMORIA_ERROR, buffer_create(0));
+                paquete_send(respuesta, km_cliente);
+                paquete_destroy(respuesta);
                 escribir_stick_destroy(req);
                 break;
             }
 
             default:
-                log_debug(logger, "Codigo de operacion desconocido desde KM: %d", paquete->codigo_operacion);
-                paquete_destroy(paquete);
+                log_warning(logger, "Código de operación desconocido desde KM: %d",
+                            paquete->codigo_operacion);
                 break;
         }
 
         paquete_destroy(paquete);
     }
-
-    return NULL;
 }

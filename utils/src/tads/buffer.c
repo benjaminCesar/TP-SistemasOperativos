@@ -13,26 +13,31 @@ t_buffer *buffer_create(uint32_t size) {
   
   buffer->size = size;
   buffer->offset = 0;
-  buffer->stream = malloc(buffer->size);
+  buffer->stream = buffer->size > 0 ? malloc(buffer->size) : NULL;
 
   return buffer;
 }
 
 // Libera la memoria asociada al buffer
 void buffer_destroy(t_buffer *buffer) {
+  if (buffer == NULL) return;
   free(buffer->stream);
   free(buffer);  
 }
 
 // Agrega un stream al buffer en la posición actual y avanza el offset
 void buffer_add(t_buffer *buffer, void *data, uint32_t size) {
-    memcpy(buffer->stream + buffer->offset, data, size);
+    if (size == 0) return;
+    if (buffer == NULL || buffer->stream == NULL || data == NULL) return;
+    memcpy((char*) buffer->stream + buffer->offset, data, size);
     buffer->offset += size;
 }
 
 // Guarda size bytes del principio del buffer en la dirección data y avanza el offset
 void buffer_read(t_buffer *buffer, void *data, uint32_t size) {
-    memcpy(data, buffer->stream + buffer->offset, size);
+    if (size == 0) return;
+    if (buffer == NULL || buffer->stream == NULL || data == NULL) return;
+    memcpy(data, (char*) buffer->stream + buffer->offset, size);
     buffer->offset += size;
 }
 
@@ -64,7 +69,7 @@ uint8_t buffer_read_uint8(t_buffer *buffer) {
 void buffer_add_string(t_buffer *buffer, uint32_t length, char *string) {
   // length debe ser strlen(string), el byte adicional para '\0' se transmite automáticamente
   buffer_add_uint32(buffer, length + 1);
-  memcpy(buffer->stream + buffer->offset, string, length + 1);
+  memcpy((char*) buffer->stream + buffer->offset, string, length + 1);
   buffer->offset += length + 1;
 }
 
@@ -73,7 +78,7 @@ char *buffer_read_string(t_buffer *buffer, uint32_t *length) {
     uint32_t size_with_terminator = buffer_read_uint32(buffer);
     *length = size_with_terminator - 1;
     char *string = malloc(size_with_terminator);
-    memcpy(string, buffer->stream + buffer->offset, size_with_terminator);
+    memcpy(string, (char*) buffer->stream + buffer->offset, size_with_terminator);
     buffer->offset += size_with_terminator;
     return string;
 }

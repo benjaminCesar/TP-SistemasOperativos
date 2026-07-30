@@ -2,6 +2,7 @@
 #define KM_GLOBALS_H_
 
 #include <stdint.h>
+#include <stdbool.h>
 #include <sys/socket.h>
 #include <pthread.h>
 
@@ -25,6 +26,7 @@
 #include <tads/contexto_ejecucion.h>
 #include <tads/instruccion_a_interpretar.h>
 #include <tads/notificacion_stick.h>
+#include <tads/memory_stick_alta.h>
 
 // Comunicacion con MS
 #include <tads/operaciones_km_ms.h>
@@ -52,8 +54,12 @@ typedef struct {
 
 typedef struct {
     int fd;
+    uint32_t base;
     uint32_t tamanio;
     int id;
+    char* ip;
+    char* puerto;
+    bool conectado;
     pthread_mutex_t mutex_fd;
 } t_memory_stick;
 
@@ -79,6 +85,8 @@ typedef struct {
 extern int fd_escucha;
 extern int fd_kernel_scheduler;        
 extern int fd_swap;
+extern pthread_mutex_t mutex_fd_kernel_scheduler;
+extern pthread_mutex_t mutex_envios_cpus;
 
 // Variables Globales
 extern t_km_config config_km;

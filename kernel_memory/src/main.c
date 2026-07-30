@@ -3,6 +3,7 @@
 #include "../include/atencion_swap.h"
 #include "../include/atencion_ks.h"
 #include "../include/atencion_ms.h"
+#include <signal.h>
 
 void cargar_configuracion(char* path_config);
 void* atender_cliente(void* fd_conexion_ptr);
@@ -14,6 +15,12 @@ MODULO: KERNEL_MEMORY
 	CLIENTE DE: -
 */
 int main(int argc, char* argv[]) {
+    signal(SIGPIPE, SIG_IGN);
+    if (argc != 2) {
+        fprintf(stderr, "Uso: ./bin/kernel_memory [Archivo Config]\n");
+        return EXIT_FAILURE;
+    }
+
     cargar_configuracion(argv[1]);
     logger = log_create("./kernel_memory.log", "KERNEL_MEMORY", 1, log_level_from_string(config_km.log_level));
     if (logger == NULL) {
@@ -31,15 +38,27 @@ int main(int argc, char* argv[]) {
     log_debug(logger, "Aguardando inicio de servidor");
     do {
         fd_escucha = iniciar_servidor(config_km.puerto_escucha, logger);
+        if (fd_escucha < 0) usleep(250000);
     } while (fd_escucha < 0);
     while (1) {
+        int fd_conexion = esperar_cliente(fd_escucha, logger);
+        if (fd_conexion < 0) continue;
+
+        int* fd_conexion_ptr = malloc(sizeof(int));
+        if (fd_conexion_ptr == NULL) {
+            log_error(logger, "Sin memoria para atender una nueva conexion");
+            close(fd_conexion);
+            continue;
+        }
+        *fd_conexion_ptr = fd_conexion;
+
         pthread_t thread;
-        int *fd_conexion_ptr = malloc(sizeof(int));
-        *fd_conexion_ptr = esperar_cliente(fd_escucha, logger);
-        pthread_create(&thread,
-                        NULL,
-                        (void*) atender_cliente,
-                        fd_conexion_ptr);
+        if (pthread_create(&thread, NULL, atender_cliente, fd_conexion_ptr) != 0) {
+            log_error(logger, "No se pudo crear el hilo de atencion");
+            close(fd_conexion);
+            free(fd_conexion_ptr);
+            continue;
+        }
         pthread_detach(thread);
     }
 

@@ -85,6 +85,9 @@ typedef enum {
   LEER_BLOQUE_SWAP,
   ESCRIBIR_BLOQUE_SWAP,
 
+  //IO-KS: identificación de la interfaz luego del HANDSHAKE
+  REGISTRAR_IO,
+
   // ... otros códigos que vayamos agregando
 } t_codigo_operacion;
 

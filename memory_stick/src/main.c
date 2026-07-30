@@ -1,11 +1,12 @@
 //#include "../include/globals.h"
 #include "../include/atencion_cpu.h"
 #include "../include/escuchar_km.h"
+#include <signal.h>
 
 void cargar_configuracion(char* path_config);
 void* atender_cliente(void* fd_conexion_ptr);
-void conectarse_a_kernel_memory();
-void finalizar_modulo();
+void conectarse_a_kernel_memory(void);
+void finalizar_modulo(void);
 
 /*
 MODULO: MEMORY_STICK
@@ -13,9 +14,19 @@ MODULO: MEMORY_STICK
 	CLIENTE DE: KERNEL_MEMORY
 */
 int main(int argc, char* argv[]) {
+    signal(SIGPIPE, SIG_IGN);
+    if (argc != 3) {
+        fprintf(stderr, "Uso: ./bin/memory_stick [Archivo Config] [Tamaño]\n");
+        return EXIT_FAILURE;
+    }
+
     cargar_configuracion(argv[1]);
     // TODO Como generar un log y nombre de modulo distinto por cada Memory_Stick? Es esto necesario?
-    logger = log_create("./memory_stick.log", "MEMORY_STICK", 1, log_level_from_string(config_ms.log_level));
+    char log_path[96];
+    char log_name[96];
+    snprintf(log_path, sizeof(log_path), "./memory_stick_%s.log", config_ms.puerto_escucha);
+    snprintf(log_name, sizeof(log_name), "MEMORY_STICK_%s", config_ms.puerto_escucha);
+    logger = log_create(log_path, log_name, 1, log_level_from_string(config_ms.log_level));
     if (logger == NULL) {
         fprintf(stderr, "Error: no se inicio el log correctamente");
         config_destroy(config);
@@ -26,7 +37,7 @@ int main(int argc, char* argv[]) {
     log_debug(logger, "Tamaño de Memory Stick: %d", ms_tamanio);
 
     // reservamos la memoria del memory_stick
-    memoria = malloc(ms_tamanio);
+    memoria = calloc(ms_tamanio, 1);
     if (memoria == NULL) {
         log_error(logger, "No se pudo reservar memoria");
         finalizar_modulo();
@@ -38,7 +49,7 @@ int main(int argc, char* argv[]) {
     conectarse_a_kernel_memory();
     log_info(logger, "## Conectado a Kernel Memory");
     // enviamos ms_tamanio a KERNEL_MEMORY
-    t_registrar_stick* registrar_stick = registrar_stick_create(ms_tamanio);
+    t_registrar_stick* registrar_stick = registrar_stick_create(ms_tamanio, config_ms.ip_escucha, config_ms.puerto_escucha);
     t_buffer* buffer = registrar_stick_serializar(registrar_stick);
     t_paquete* p_registrar_stick = paquete_create(REGISTRAR_STICK, buffer);
     int err = paquete_send(p_registrar_stick, km_cliente);
@@ -52,22 +63,34 @@ int main(int argc, char* argv[]) {
 
     // Hilo de escucha de KERNEL_MEMORY
     pthread_t hilo_escucha_km;
-    pthread_create(&hilo_escucha_km, NULL, (void*) escuchar_km, NULL);
+    pthread_create(&hilo_escucha_km, NULL, escuchar_km, NULL);
     pthread_detach(hilo_escucha_km);
 
     // Iniciar servidor para atender CPUs
     log_debug(logger, "Aguardando inicio de servidor");
     do {
         fd_escucha = iniciar_servidor(config_ms.puerto_escucha, logger);
+        if (fd_escucha < 0) usleep(250000);
     } while (fd_escucha < 0);
     while (1) {
+        int fd_conexion = esperar_cliente(fd_escucha, logger);
+        if (fd_conexion < 0) continue;
+
+        int* fd_conexion_ptr = malloc(sizeof(int));
+        if (fd_conexion_ptr == NULL) {
+            log_error(logger, "Sin memoria para atender una nueva conexion");
+            close(fd_conexion);
+            continue;
+        }
+        *fd_conexion_ptr = fd_conexion;
+
         pthread_t thread;
-        int *fd_conexion_ptr = malloc(sizeof(int));
-        *fd_conexion_ptr = esperar_cliente(fd_escucha, logger);
-        pthread_create(&thread,
-                        NULL,
-                        (void*) atender_cliente,
-                        fd_conexion_ptr);
+        if (pthread_create(&thread, NULL, atender_cliente, fd_conexion_ptr) != 0) {
+            log_error(logger, "No se pudo crear el hilo de atencion");
+            close(fd_conexion);
+            free(fd_conexion_ptr);
+            continue;
+        }
         pthread_detach(thread);
     }
 
@@ -133,6 +156,7 @@ void conectarse_a_kernel_memory() {
     log_debug(logger, "Aguardando que KERNEL_MEMORY inicie el servidor");
     do {
         km_cliente = crear_conexion(config_ms.ip_km, config_ms.puerto_km, logger);
+        if (km_cliente < 0) usleep(200000);
     } while (km_cliente < 0);
     
     t_handshake* km_handshake = handshake_create(MEMORY_STICK);

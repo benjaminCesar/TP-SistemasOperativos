@@ -1,6 +1,7 @@
 #include "../include/escuchar_ks.h"
 
-void* escuchar_ks() {
+void* escuchar_ks(void* arg) {
+    (void) arg;
     while (1) {
         t_paquete* paquete = NULL;
         t_recv_status status = paquete_recv_con_status(ks_cliente, &paquete);
@@ -38,7 +39,8 @@ void* escuchar_ks() {
                 
                 // Si hay proceso recibe interrupciones, sino las descarta
                 pthread_mutex_lock(&cpu_estado->mutex);
-                if (cpu_estado->hay_proceso) {
+                if (cpu_estado->hay_proceso &&
+                    interrupcion->pid == cpu_estado->pid_actual) {
                     if (cpu_estado->interrupcion_pendiente == NULL) {
                         // No hay interrupcion pendiente, simplemente la cargamos
                         cpu_estado->hay_interrupcion = true;

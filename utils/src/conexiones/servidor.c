@@ -67,7 +67,10 @@ int esperar_cliente(int socket_servidor, t_log* logger) {
                 // Errores recuperables: reintentar
                 continue;
             }
-            // Error grave del socket servidor (ej: EBADF, EINVAL)
+            /* EBADF/EINVAL son el resultado normal cuando otro hilo cierra
+             * o hace shutdown del socket de escucha durante el apagado. */
+            if (errno == EBADF || errno == EINVAL) return -1;
+
             log_error(logger, "accept: %s", strerror(errno));
             return -1; // Manejar el error en el caller
         }

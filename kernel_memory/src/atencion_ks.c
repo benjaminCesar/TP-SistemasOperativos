@@ -1,9 +1,17 @@
 #include "../include/atencion_ks.h"
 
+static int enviar_a_scheduler(int fd_ks, t_paquete* paquete) {
+    pthread_mutex_lock(&mutex_fd_kernel_scheduler);
+    int resultado = paquete_send(paquete, fd_ks);
+    pthread_mutex_unlock(&mutex_fd_kernel_scheduler);
+    return resultado;
+}
+
 void atender_kernel_scheduler(int fd_ks) {
     uint8_t respuesta = 1;
     send(fd_ks, &respuesta, sizeof(uint8_t), 0);
-    
+
+    fd_kernel_scheduler = fd_ks;
     log_info(logger, "## Kernel Scheduler Conectado - FD del socket: %d", fd_ks);
 
     while(1) {
@@ -17,24 +25,23 @@ void atender_kernel_scheduler(int fd_ks) {
             case INICIAR_PROCESO: {
                 t_iniciar_proceso* ip = iniciar_proceso_deserializar(paquete->buffer);
                 uint32_t pid = ip->pid;
-                char* path = ip->path;
+                char* path_completo = string_from_format("%s/%s", config_km.scripts_basepath, ip->path);
                 iniciar_proceso_destroy(ip);
                 paquete_destroy(paquete);
 
-                char* path_completo = string_from_format("%s/%s", config_km.scripts_basepath, path);
-                crear_proceso(pid, path_completo);
+                int resultado = crear_proceso(pid, path_completo);
                 free(path_completo);
 
-                // buffer = buffer_create(0);
-                // if (resultado == 0) {
-                //     resp = paquete_create(MEMORIA_OK, buffer);
-                //     log_info(logger, "## PID: %u - Proceso Creado", ip->pid);
-                // } else {
-                //     resp = paquete_create(MEMORIA_ERROR, buffer);
-                //     log_error(logger, "## PID: %u - Proceso no ha podido crearse", ip->pid);
-                // }
-                //     paquete_send(resp, fd_ks);
-                //paquete_destroy(resp);
+                buffer = buffer_create(0);
+                if (resultado == 0) {
+                    resp = paquete_create(MEMORIA_OK, buffer);
+                    log_info(logger, "## PID: %u - Proceso Creado", pid);
+                } else {
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    log_error(logger, "## PID: %u - Proceso no ha podido crearse", pid);
+                }
+                enviar_a_scheduler(fd_ks, resp);
+                paquete_destroy(resp);
                 break;
             }
 
@@ -53,13 +60,13 @@ void atender_kernel_scheduler(int fd_ks) {
                 if (resultado == -2) {
                     buffer = buffer_create(0);
                     resp = paquete_create(SEGMENTATION_FAULT, buffer);
-                    paquete_send(resp, fd_ks);
+                    enviar_a_scheduler(fd_ks, resp);
                     paquete_destroy(resp);
                     break;
                 } else if (resultado == -1) {
                     buffer = buffer_create(0);
                     resp = paquete_create(MEMORIA_ERROR, buffer);
-                    paquete_send(resp, fd_ks);
+                    enviar_a_scheduler(fd_ks, resp);
                     paquete_destroy(resp);
                     break;
                 }
@@ -69,11 +76,18 @@ void atender_kernel_scheduler(int fd_ks) {
                 // Leer del stick
                 void* datos = leer_de_stick(dir_fisica, tamanio);
 
+                if (datos == NULL) {
+                    resp = paquete_create(MEMORIA_ERROR, buffer_create(0));
+                    enviar_a_scheduler(fd_ks, resp);
+                    paquete_destroy(resp);
+                    break;
+                }
+
                 // Responder al Scheduler con los datos
                 buffer = buffer_create(tamanio);
                 buffer_add(buffer, datos, tamanio);
                 resp = paquete_create(MEMORIA_OK, buffer);
-                paquete_send(resp, fd_ks);
+                enviar_a_scheduler(fd_ks, resp);
                 paquete_destroy(resp);
                 free(datos);
                 break;
@@ -86,8 +100,15 @@ void atender_kernel_scheduler(int fd_ks) {
                 uint32_t pid = op->pid;
                 uint32_t dir_logica = op->dir_logica;
                 uint32_t tamanio = op->tamanio;
-                void* datos = malloc(tamanio);
-                memcpy(datos, op->datos, tamanio);
+                void* datos = tamanio > 0 ? malloc(tamanio) : calloc(1, 1);
+                if (datos == NULL) {
+                    operacion_memoria_destroy(op);
+                    resp = paquete_create(MEMORIA_ERROR, buffer_create(0));
+                    enviar_a_scheduler(fd_ks, resp);
+                    paquete_destroy(resp);
+                    break;
+                }
+                if (tamanio > 0) memcpy(datos, op->datos, tamanio);
                 uint32_t dir_fisica;
                 operacion_memoria_destroy(op);
 
@@ -97,27 +118,27 @@ void atender_kernel_scheduler(int fd_ks) {
                     free(datos);
                     buffer = buffer_create(0);
                     resp = paquete_create(SEGMENTATION_FAULT, buffer);
-                    paquete_send(resp, fd_ks);
+                    enviar_a_scheduler(fd_ks, resp);
                     paquete_destroy(resp);
                     break;
                 } else if (resultado == -1) {
                     free(datos);
                     buffer = buffer_create(0);
                     resp = paquete_create(MEMORIA_ERROR, buffer);
-                    paquete_send(resp, fd_ks);
+                    enviar_a_scheduler(fd_ks, resp);
                     paquete_destroy(resp);
                     break;
                 } 
 
                 log_info(logger, "## PID: %u - Escritura - Dir. Física: %u - Tamaño: %u", pid, dir_fisica, tamanio);
                 
-                escribir_en_stick(dir_fisica, tamanio, datos);
+                int escritura = escribir_en_stick(dir_fisica, tamanio, datos);
                 free(datos);
 
-                // Responder al scheduler que se escribieron los datos
+                // Responder al scheduler según el resultado real de la escritura.
                 buffer = buffer_create(0);
-                resp = paquete_create(MEMORIA_OK, buffer);
-                paquete_send(resp, fd_ks);
+                resp = paquete_create(escritura == 0 ? MEMORIA_OK : MEMORIA_ERROR, buffer);
+                enviar_a_scheduler(fd_ks, resp);
                 paquete_destroy(resp);
                 break;
             }
@@ -130,7 +151,7 @@ void atender_kernel_scheduler(int fd_ks) {
 				buffer = respuesta_espacio_libre_serializar(rel);
 				respuesta_espacio_libre_destroy(rel);
 				resp = paquete_create(MEMORIA_OK, buffer);
-				paquete_send(resp, fd_ks);
+				enviar_a_scheduler(fd_ks, resp);
 				paquete_destroy(resp);
 				break;
 			}
@@ -147,24 +168,27 @@ void atender_kernel_scheduler(int fd_ks) {
                 if (espacio_libre_total() < tamanio) {
                     // No hay espacio total suficiente
                     resp = paquete_create(MEMORIA_ERROR, buffer);
-                    paquete_send(resp, fd_ks);
+                    enviar_a_scheduler(fd_ks, resp);
                     paquete_destroy(resp);
                     break;
                 }
 
                 uint32_t base_encontrada;
                 if (!buscar_hueco_para_tamanio(tamanio, &base_encontrada)) {
+                    /* buscar_hueco_para_tamanio ya intentó el protocolo de
+                     * compactación. Si aun así no encontró hueco, la operación
+                     * falla y debe cerrarse con una respuesta definitiva. */
                     resp = paquete_create(MEMORIA_ERROR, buffer);
-                    paquete_send(resp, fd_ks);
+                    enviar_a_scheduler(fd_ks, resp);
                     paquete_destroy(resp);
                     break;
                 }
 
                 // Crear segmento con la base del hueco
-                crear_segmento_en(pid, id_segmento, tamanio, base_encontrada);
+                int creado = crear_segmento_en(pid, id_segmento, tamanio, base_encontrada);
 
-                resp = paquete_create(MEMORIA_OK, buffer);
-                paquete_send(resp, fd_ks);
+                resp = paquete_create(creado == 0 ? MEMORIA_OK : MEMORIA_ERROR, buffer);
+                enviar_a_scheduler(fd_ks, resp);
                 paquete_destroy(resp);
                 break;
             }
@@ -186,7 +210,7 @@ void atender_kernel_scheduler(int fd_ks) {
                     resp = paquete_create(MEMORIA_ERROR, buffer);
                     log_info(logger, "## PID: %u - Segmento: %u no ha podido eliminarse", pid, id_segmento);
                 }   
-                paquete_send(resp, fd_ks);
+                enviar_a_scheduler(fd_ks, resp);
                 paquete_destroy(resp);
                 break;
             }
@@ -206,7 +230,7 @@ void atender_kernel_scheduler(int fd_ks) {
                     resp = paquete_create(MEMORIA_ERROR, buffer);
                     log_info(logger, "## PID: %u - Proceso no ha podido suspenderse", pid);
                 }   
-                paquete_send(resp, fd_ks);
+                enviar_a_scheduler(fd_ks, resp);
                 paquete_destroy(resp);
                 break;
             }
@@ -226,7 +250,7 @@ void atender_kernel_scheduler(int fd_ks) {
                     resp = paquete_create(MEMORIA_ERROR, buffer);
                     log_info(logger, "## PID: %u - Proceso no ha podido des-suspenderse", pid);
                 }   
-                paquete_send(resp, fd_ks);
+                enviar_a_scheduler(fd_ks, resp);
                 paquete_destroy(resp);
                 break;
             }
@@ -237,17 +261,17 @@ void atender_kernel_scheduler(int fd_ks) {
                 finalizar_proceso_destroy(fp);
                 paquete_destroy(paquete);
 
-                //buffer = buffer_create(0);
-                finalizar_proceso(pid);
-                // if (resultado == 0) {
-                //     resp = paquete_create(MEMORIA_OK, buffer);
-                //     log_info(logger, "## PID: %u - Proceso Finalizado", pid);
-                // } else {
-                //     resp = paquete_create(MEMORIA_ERROR, buffer);
-                //     log_error(logger, "## PID: %u - Proceso no ha podido finalizarse", pid);
-                // }
-                //     paquete_send(resp, fd_ks);
-                //paquete_destroy(resp);
+                int resultado = finalizar_proceso(pid);
+                buffer = buffer_create(0);
+                if (resultado == 0) {
+                    resp = paquete_create(MEMORIA_OK, buffer);
+                    log_info(logger, "## PID: %u - Proceso Finalizado", pid);
+                } else {
+                    resp = paquete_create(MEMORIA_ERROR, buffer);
+                    log_error(logger, "## PID: %u - Proceso no ha podido finalizarse", pid);
+                }
+                enviar_a_scheduler(fd_ks, resp);
+                paquete_destroy(resp);
                 break;
             }
 
@@ -257,4 +281,6 @@ void atender_kernel_scheduler(int fd_ks) {
                 break;
         }
     }
+
+    if (fd_kernel_scheduler == fd_ks) fd_kernel_scheduler = -1;
 }

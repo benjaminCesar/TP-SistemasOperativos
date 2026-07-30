@@ -19,7 +19,7 @@ void* sacar_de_lista(t_lista* lista, int posicion);
 
 //%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%STICKS%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-void registrar_stick(int fd, uint32_t tamanio);
+void registrar_stick(int fd, uint32_t tamanio, const char* ip, const char* puerto);
 
 //int buscar_posicion_stick_por_fd(int fd);
 
@@ -38,6 +38,8 @@ int escribir_en_stick(uint32_t dir_fisica, uint32_t tamanio, void* datos);
 int crear_proceso(uint32_t pid, char* path_instrucciones);
 
 int finalizar_proceso(uint32_t pid);
+
+void destruir_segmento(t_segmento* segmento);
 
 void destruir_proceso(t_proceso* proceso);
 

@@ -21,6 +21,7 @@ typedef struct {
     sem_t sem_recepcion_pid;    // señaliza que llegó un nuevo PID
     sem_t sem_recepcion_contexto; // señaliza que llegó un nuevo contexto de ejecucion
     sem_t sem_recepcion_instruccion; // señaliza que llegó una nueva instruccion a interpretar
+    sem_t sem_contexto_guardado; // confirma que Kernel Memory persistió el contexto
 
     t_contexto_ejecucion* contexto_pendiente; // contexto de ejecucion del proceso actualmente en CPU. Puede ser NULL si no hay proceso cargado
     t_instruccion_a_interpretar* instruccion_pendiente; // instruccion que se está ejecutando actualmente en CPU. Puede ser NULL si no hay instruccion cargada

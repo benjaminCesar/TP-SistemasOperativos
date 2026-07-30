@@ -32,7 +32,7 @@ t_buffer* instruccion_serializar(t_instruccion* instruccion) {
     uint32_t tam = sizeof(uint32_t)  // pid
                  + sizeof(t_codigo_instruccion)  // codigo_instruccion
                  + sizeof(uint32_t); // cantidad de argumentos
-    for (int i = 0; i < n_args; i++) {
+    for (uint32_t i = 0; i < n_args; i++) {
         char* arg = list_get(instruccion->argumentos, i);
         tam += sizeof(uint32_t) + strlen(arg) + 1; // longitud + contenido + '\0'
     }
@@ -41,7 +41,7 @@ t_buffer* instruccion_serializar(t_instruccion* instruccion) {
     buffer_add_uint32(buffer, instruccion->pid);
     buffer_add(buffer, &instruccion->codigo_instruccion, sizeof(t_codigo_instruccion));
     buffer_add_uint32(buffer, n_args);
-    for (int i = 0; i < n_args; i++) {
+    for (uint32_t i = 0; i < n_args; i++) {
         char* arg = (char*)list_get(instruccion->argumentos, i);
         buffer_add_string(buffer, strlen(arg), arg);
     }
@@ -56,7 +56,7 @@ t_instruccion* instruccion_deserializar(t_buffer* buffer) {
     uint32_t n_args = buffer_read_uint32(buffer);
 
     t_list* argumentos = list_create();
-    for (int i = 0; i < n_args; i++) {
+    for (uint32_t i = 0; i < n_args; i++) {
         uint32_t longitud;
         char* arg = buffer_read_string(buffer, &longitud);
         list_add(argumentos, arg);

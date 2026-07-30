@@ -10,8 +10,10 @@ void ciclo_instruccion() {
         
         sem_wait(&cpu_estado->sem_recepcion_instruccion);
 		t_instruccion* instruccion = decode();
-		EjecutadorInstruccion execute = execute_factory(instruccion->codigo_instruccion);	
-		t_resultado_execute* resultado = execute(instruccion);
+		EjecutadorInstruccion execute = execute_factory(instruccion->codigo_instruccion);
+		t_resultado_execute* resultado = execute != NULL
+			? execute(instruccion)
+			: resultado_execute_create(RES_SEG_FAULT, false);
 
 		// Se suma 1 al PC si no fue modificado
 		if (!resultado->modifico_pc) {
@@ -101,7 +103,10 @@ t_instruccion* decode() {
  
 	t_instruccion* instruccion = instruccion_create(pid_copia, codigo_instruccion, argumentos);
 	
-	list_destroy_and_destroy_elements(argumentos, free);
+	/* Los argumentos apuntan a elementos de a_interpretar. instruccion_create
+	 * ya realizó strdup(), por lo que la lista auxiliar no es dueña de esos
+	 * strings; string_array_destroy los libera una sola vez. */
+	list_destroy(argumentos);
 	string_array_destroy(a_interpretar);
 	return instruccion;	
 }
@@ -214,15 +219,26 @@ EjecutadorInstruccion execute_factory(t_codigo_instruccion codigo_instruccion) {
 void enviar_contexto_a_kernel_memory(t_contexto_ejecucion* contexto) {
 	t_buffer* buffer = contexto_ejecucion_serializar(contexto);
 	t_paquete* paquete = paquete_create(GUARDAR_CONTEXTO, buffer);
-	paquete_send(paquete, km_cliente);
+	int enviados = paquete_send(paquete, km_cliente);
 	paquete_destroy(paquete);
+
+    if (enviados <= 0) {
+        log_error(logger, "PID: %u - No se pudo guardar el contexto en Kernel Memory", contexto->pid);
+        return;
+    }
+
+    /* El Scheduler puede volver a despachar este PID inmediatamente. Esperar
+     * la confirmación evita que la próxima CPU lea un contexto viejo. */
+    sem_wait(&cpu_estado->sem_contexto_guardado);
 }
 
-void sobreescribir_argumentos_instruccion(t_instruccion* instruccion, uint32_t direccion_fisica, uint32_t tamanio) {
-	char* str_direccion_fisica = string_itoa((int)direccion_fisica);
+void sobreescribir_argumentos_instruccion(t_instruccion* instruccion, uint32_t direccion_logica, uint32_t tamanio) {
+	/* Para STDIN/STDOUT este valor es la dirección lógica ya validada por
+	 * la MMU. Kernel Memory vuelve a traducirla al ejecutar la operación. */
+	char* str_direccion_logica = string_itoa((int)direccion_logica);
 	char* str_tamanio = string_itoa((int)tamanio);
 
-	list_replace_and_destroy_element(instruccion->argumentos, 0, str_direccion_fisica, free);
+	list_replace_and_destroy_element(instruccion->argumentos, 0, str_direccion_logica, free);
 	list_replace_and_destroy_element(instruccion->argumentos, 1, str_tamanio, free);
 }
 

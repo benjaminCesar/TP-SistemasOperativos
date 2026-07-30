@@ -20,7 +20,23 @@ bool atender_swap(int fd_sw) {
         return false;
     }
 
+    bool geometria_valida = reg->tamanio_bloque > 0 &&
+                            reg->tamanio_total > 0 &&
+                            reg->tamanio_total % reg->tamanio_bloque == 0;
+    if (!geometria_valida) {
+        log_error(logger, "Geometría de SWAP inválida: total=%u bloque=%u",
+                  reg->tamanio_total, reg->tamanio_bloque);
+        registrar_swap_destroy(reg);
+        return false;
+    }
+
     pthread_mutex_lock(&mutex_fd_swap);
+    if (fd_swap != -1 && fd_swap != fd_sw) {
+        pthread_mutex_unlock(&mutex_fd_swap);
+        log_warning(logger, "Se rechazó una segunda conexión de SWAP");
+        registrar_swap_destroy(reg);
+        return false;
+    }
     fd_swap           = fd_sw;
     swap_block_size   = reg->tamanio_bloque;
     swap_tam_total    = reg->tamanio_total;
@@ -259,4 +275,3 @@ bool atender_swap(int fd_sw) {
 
 //     return exitoso;
 // }
-

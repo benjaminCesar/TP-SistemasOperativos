@@ -101,9 +101,9 @@ void eliminar_segmento_destroy(t_eliminar_segmento* t) {
 // FINALIZAR_PROCESO
 // ─────────────────────────────────────────────
  
-t_finalizar_proceso* finalizar_proceso_create(t_buffer* buffer) {
+t_finalizar_proceso* finalizar_proceso_create(uint32_t pid) {
     t_finalizar_proceso* t = malloc(sizeof(t_finalizar_proceso));
-    t->pid = buffer_read_uint32(buffer);
+    t->pid = pid;
     return t;
 }
  
