@@ -3,7 +3,7 @@
 // “## PID: <PID> - Ejecutando: <INSTRUCCION> - <PARAMETROS>”.
 
 t_resultado_execute* execute_noop(t_instruccion* instruccion) {
-    log_info(logger, "PID: %u - Ejecutando: NOOP", instruccion->pid);
+    log_info(logger, "## PID: %u - Ejecutando: NOOP", instruccion->pid);
     // No hace nada, solo consume el ciclo de CPU
     return resultado_execute_create(RES_CONTINUAR, false);
 }
@@ -11,7 +11,7 @@ t_resultado_execute* execute_noop(t_instruccion* instruccion) {
 t_resultado_execute* execute_set(t_instruccion* instruccion) {
     char* registro = list_get(instruccion->argumentos, 0);
     char* str_valor = list_get(instruccion->argumentos, 1);
-    log_info(logger, "PID: %u - Ejecutando: SET - Registro:%s, Valor:%s", instruccion->pid, registro, str_valor);
+    log_info(logger, "## PID: %u - Ejecutando: SET - %s %s", instruccion->pid, registro, str_valor);
     
     uint32_t valor = atoi(str_valor);
     
@@ -24,7 +24,7 @@ t_resultado_execute* execute_set(t_instruccion* instruccion) {
 
 t_resultado_execute* execute_mov_in(t_instruccion* instruccion) {
     char* registro = list_get(instruccion->argumentos, 0);
-    log_info(logger, "PID: %u - Ejecutando: MOV IN - Registro Datos:%s", instruccion->pid, registro);
+    log_info(logger, "## PID: %u - Ejecutando: MOV_IN - %s", instruccion->pid, registro);
 
     pthread_mutex_lock(&cpu_estado->mutex);
     uint32_t direccion_logica = contexto_leer_registro(cpu_estado->contexto_pendiente, "SI");
@@ -58,7 +58,7 @@ t_resultado_execute* execute_mov_in(t_instruccion* instruccion) {
 
 t_resultado_execute* execute_mov_out(t_instruccion* instruccion) {
     char* registro = list_get(instruccion->argumentos, 0);
-    log_info(logger, "PID: %u - Ejecutando: MOV OUT - Registro Datos:%s", instruccion->pid, registro);
+    log_info(logger, "## PID: %u - Ejecutando: MOV_OUT - %s", instruccion->pid, registro);
 
     pthread_mutex_lock(&cpu_estado->mutex);
     uint32_t direccion_logica   = contexto_leer_registro(cpu_estado->contexto_pendiente, "DI");
@@ -88,7 +88,7 @@ t_resultado_execute* execute_mov_out(t_instruccion* instruccion) {
 t_resultado_execute* execute_sum(t_instruccion* instruccion) {
     char* reg_destino = list_get(instruccion->argumentos, 0);
     char* reg_origen = list_get(instruccion->argumentos, 1);
-    log_info(logger, "PID: %u - Ejecutando: SUM - Registro Destino:%s, Registro Origen:%s", instruccion->pid, reg_destino, reg_origen);
+    log_info(logger, "## PID: %u - Ejecutando: SUM - %s %s", instruccion->pid, reg_destino, reg_origen);
     
     pthread_mutex_lock(&cpu_estado->mutex);
     uint32_t valor_destino = contexto_leer_registro(cpu_estado->contexto_pendiente, reg_destino);
@@ -103,7 +103,7 @@ t_resultado_execute* execute_sum(t_instruccion* instruccion) {
 t_resultado_execute* execute_sub(t_instruccion* instruccion) {
     char* reg_destino = list_get(instruccion->argumentos, 0);
     char* reg_origen = list_get(instruccion->argumentos, 1);
-    log_info(logger, "PID: %u - Ejecutando: SUB - Registro Destino:%s, Registro Origen:%s", instruccion->pid, reg_destino, reg_origen);
+    log_info(logger, "## PID: %u - Ejecutando: SUB - %s %s", instruccion->pid, reg_destino, reg_origen);
     
     pthread_mutex_lock(&cpu_estado->mutex);
     uint32_t valor_destino = contexto_leer_registro(cpu_estado->contexto_pendiente, reg_destino);
@@ -118,7 +118,7 @@ t_resultado_execute* execute_sub(t_instruccion* instruccion) {
 t_resultado_execute* execute_jnz(t_instruccion* instruccion) {
     char* registro = list_get(instruccion->argumentos, 0);
     uint32_t instruccion_a_saltar = atoi(list_get(instruccion->argumentos, 1));
-    log_info(logger, "PID: %u - Ejecutando: JNZ - Registro:%s, Instruccion:%d", instruccion->pid, registro, instruccion_a_saltar);
+    log_info(logger, "## PID: %u - Ejecutando: JNZ - %s %u", instruccion->pid, registro, instruccion_a_saltar);
     
     bool modificado = false;
     pthread_mutex_lock(&cpu_estado->mutex);
@@ -134,7 +134,7 @@ t_resultado_execute* execute_jnz(t_instruccion* instruccion) {
 
 t_resultado_execute* execute_copy_mem(t_instruccion* instruccion) {
     char* registro = list_get(instruccion->argumentos, 0);
-    log_info(logger, "PID: %u - Ejecutando: COPY MEM - Registro Tamanio:%s", instruccion->pid, registro);
+    log_info(logger, "## PID: %u - Ejecutando: COPY_MEM - %s", instruccion->pid, registro);
     
     pthread_mutex_lock(&cpu_estado->mutex);
     uint32_t direccion_logica_a_leer     = contexto_leer_registro(cpu_estado->contexto_pendiente, "SI");
@@ -179,21 +179,21 @@ t_resultado_execute* execute_copy_mem(t_instruccion* instruccion) {
 
 t_resultado_execute* execute_mutex_create(t_instruccion* instruccion) {
     char* nombre_mutex = list_get(instruccion->argumentos, 0);
-    log_info(logger, "PID: %u - Ejecutando: MUTEX CREATE - Nombre Mutex:%s", instruccion->pid, nombre_mutex);
+    log_info(logger, "## PID: %u - Ejecutando: MUTEX_CREATE - %s", instruccion->pid, nombre_mutex);
     
     return resultado_execute_create(RES_SYSCALL, false);
 }
 
 t_resultado_execute* execute_mutex_lock(t_instruccion* instruccion) {
     char* nombre_mutex = list_get(instruccion->argumentos, 0);
-    log_info(logger, "PID: %u - Ejecutando: MUTEX LOCK - Nombre Mutex:%s", instruccion->pid, nombre_mutex);
+    log_info(logger, "## PID: %u - Ejecutando: MUTEX_LOCK - %s", instruccion->pid, nombre_mutex);
     
     return resultado_execute_create(RES_SYSCALL, false);
 }
 
 t_resultado_execute* execute_mutex_unlock(t_instruccion* instruccion) {
     char* nombre_mutex = list_get(instruccion->argumentos, 0);
-    log_info(logger, "PID: %u - Ejecutando: MUTEX UNLOCK - Nombre Mutex:%s", instruccion->pid, nombre_mutex);
+    log_info(logger, "## PID: %u - Ejecutando: MUTEX_UNLOCK - %s", instruccion->pid, nombre_mutex);
     
     return resultado_execute_create(RES_SYSCALL, false);
 }
@@ -201,21 +201,21 @@ t_resultado_execute* execute_mutex_unlock(t_instruccion* instruccion) {
 t_resultado_execute* execute_mem_alloc(t_instruccion* instruccion) {
     char* id_segmento = list_get(instruccion->argumentos, 0);
     char* tamanio = list_get(instruccion->argumentos, 1);
-    log_info(logger, "PID: %u - Ejecutando: MEM ALLOC - Id del Segmento:%s, Tamanio:%s", instruccion->pid, id_segmento, tamanio);
+    log_info(logger, "## PID: %u - Ejecutando: MEM_ALLOC - %s %s", instruccion->pid, id_segmento, tamanio);
     
     return resultado_execute_create(RES_SYSCALL, false);
 }
 
 t_resultado_execute* execute_mem_free(t_instruccion* instruccion) {
     char* id_segmento = list_get(instruccion->argumentos, 0);
-    log_info(logger, "PID: %u - Ejecutando: MEM FREE - Id del Segmento:%s", instruccion->pid, id_segmento);
+    log_info(logger, "## PID: %u - Ejecutando: MEM_FREE - %s", instruccion->pid, id_segmento);
     
     return resultado_execute_create(RES_SYSCALL, false);
 }
 
 t_resultado_execute* execute_sleep(t_instruccion* instruccion) {
     char* tiempo = list_get(instruccion->argumentos, 0);
-    log_info(logger, "PID: %u - Ejecutando: SLEEP - Tiempo:%s", instruccion->pid, tiempo);
+    log_info(logger, "## PID: %u - Ejecutando: SLEEP - %s", instruccion->pid, tiempo);
     
     return resultado_execute_create(RES_SYSCALL, false);
 }
@@ -223,7 +223,7 @@ t_resultado_execute* execute_sleep(t_instruccion* instruccion) {
 t_resultado_execute* execute_stdout(t_instruccion* instruccion) {
     char* direccion_logica_registro = list_get(instruccion->argumentos, 0);
     char* tamanio_registro = list_get(instruccion->argumentos, 1);
-    log_info(logger, "PID: %u - Ejecutando: STDOUT - Registro Direccion Logica:%s, Registro Tamanio:%s", instruccion->pid, direccion_logica_registro, tamanio_registro);
+    log_info(logger, "## PID: %u - Ejecutando: STDOUT - %s %s", instruccion->pid, direccion_logica_registro, tamanio_registro);
     
 
     pthread_mutex_lock(&cpu_estado->mutex);
@@ -253,7 +253,7 @@ t_resultado_execute* execute_stdout(t_instruccion* instruccion) {
 t_resultado_execute* execute_stdin(t_instruccion* instruccion) {
     char* direccion_logica_registro = list_get(instruccion->argumentos, 0);
     char* tamanio_registro = list_get(instruccion->argumentos, 1);
-    log_info(logger, "PID: %u - Ejecutando: STDIN - Registro Direccion Logica:%s, Registro Tamanio:%s", instruccion->pid, direccion_logica_registro, tamanio_registro);
+    log_info(logger, "## PID: %u - Ejecutando: STDIN - %s %s", instruccion->pid, direccion_logica_registro, tamanio_registro);
     
     pthread_mutex_lock(&cpu_estado->mutex);
     uint32_t direccion_logica = contexto_leer_registro(cpu_estado->contexto_pendiente, direccion_logica_registro);
@@ -281,18 +281,34 @@ t_resultado_execute* execute_stdin(t_instruccion* instruccion) {
 t_resultado_execute* execute_init_proc(t_instruccion* instruccion) {
     char* archivo_instrucciones = list_get(instruccion->argumentos, 0);
     char* prioridad = list_get(instruccion->argumentos, 1);
-    log_info(logger, "PID: %u - Ejecutando: INIT PROC - Archivo de instrucciones:%s, Prioridad:%s", instruccion->pid, archivo_instrucciones, prioridad);
+    log_info(logger, "## PID: %u - Ejecutando: INIT_PROC - %s %s", instruccion->pid, archivo_instrucciones, prioridad);
     
     return resultado_execute_create(RES_SYSCALL, false);
 }
 
 t_resultado_execute* execute_exit(t_instruccion* instruccion) {
-    log_info(logger, "PID: %u - Ejecutando: EXIT", instruccion->pid);
+    log_info(logger, "## PID: %u - Ejecutando: EXIT", instruccion->pid);
     
     return resultado_execute_create(RES_SYSCALL, false);
 }
 
 // EXTRAS (Lecturas y Escrituras)
+
+static char* valor_memoria_a_string(const void* datos, uint32_t tamanio) {
+    if (tamanio <= sizeof(uint32_t)) {
+        uint32_t valor = 0;
+        memcpy(&valor, datos, tamanio);
+        return string_from_format("%u", valor);
+    }
+
+    char* valor = string_new();
+    string_append(&valor, "0x");
+    const uint8_t* bytes = datos;
+    for (uint32_t i = 0; i < tamanio; i++) {
+        string_append_with_format(&valor, "%02X", bytes[i]);
+    }
+    return valor;
+}
 
 static t_memory_stick_entry* buscar_stick(uint32_t direccion_fisica) {
     pthread_mutex_lock(&mutex_memory_sticks);
@@ -354,8 +370,10 @@ bool leer_bytes_en_ms(uint32_t pid, uint32_t direccion_fisica,
         direccion_fisica += cantidad;
     }
 
-    log_info(logger, "PID: %u - Acción: LEER - Dirección Física: %u - Tamaño: %u",
-             pid, direccion_inicial, tamanio);
+    char* valor_leido = valor_memoria_a_string(destino, tamanio);
+    log_info(logger, "PID: %u - Acción: LEER - Dirección Física: %u - Valor: %s",
+             pid, direccion_inicial, valor_leido);
+    free(valor_leido);
     return true;
 }
 
@@ -411,8 +429,10 @@ bool escribir_bytes_en_ms(uint32_t pid, uint32_t direccion_fisica,
         direccion_fisica += cantidad;
     }
 
-    log_info(logger, "PID: %u - Acción: ESCRIBIR - Dirección Física: %u - Tamaño: %u",
-             pid, direccion_inicial, tamanio);
+    char* valor_escrito = valor_memoria_a_string(origen, tamanio);
+    log_info(logger, "PID: %u - Acción: ESCRIBIR - Dirección Física: %u - Valor: %s",
+             pid, direccion_inicial, valor_escrito);
+    free(valor_escrito);
     return true;
 }
 
