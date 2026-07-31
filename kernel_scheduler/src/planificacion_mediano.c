@@ -72,7 +72,9 @@ void registrar_bloqueo_para_suspension(t_process* proceso) {
     pthread_mutex_unlock(&mutex_evento_mediano);
 }
 
-t_resultado_desbloqueo desbloquear_proceso(t_process* proceso, bool fue_io) {
+static t_resultado_desbloqueo desbloquear_proceso_impl(t_process* proceso,
+                                                        bool fue_io,
+                                                        bool planificar_ahora) {
     if (proceso == NULL) return DESBLOQUEO_ERROR;
 
     t_estado_proceso origen = proceso->estado;
@@ -121,12 +123,21 @@ t_resultado_desbloqueo desbloquear_proceso(t_process* proceso, bool fue_io) {
     }
 
     if (resultado == DESBLOQUEO_A_READY) {
-        planificarCortoPlazo();
+        if (planificar_ahora) planificarCortoPlazo();
     } else if (resultado == DESBLOQUEO_A_READY_SUSP) {
         solicitar_planificacion_mediano();
     }
 
     return resultado;
+}
+
+t_resultado_desbloqueo desbloquear_proceso(t_process* proceso, bool fue_io) {
+    return desbloquear_proceso_impl(proceso, fue_io, true);
+}
+
+t_resultado_desbloqueo desbloquear_proceso_sin_planificar(t_process* proceso,
+                                                           bool fue_io) {
+    return desbloquear_proceso_impl(proceso, fue_io, false);
 }
 
 void solicitar_planificacion_mediano(void) {
