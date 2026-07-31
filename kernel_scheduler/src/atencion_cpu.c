@@ -32,6 +32,9 @@ static bool enviar_interrupcion_cpu(t_cpu_ks* cpu, uint32_t pid,
                                     t_codigo_interrupcion codigo, const char* motivo,
                                     bool* aplicada_out);
 static void* controlar_quantum(void* args_ptr);
+static void iniciar_quantum_si_corresponde(t_cpu_ks* cpu, t_process* proceso,
+                                            uint64_t dispatch_id);
+static bool continuar_en_misma_cpu(t_cpu_ks* cpu, t_process* proceso);
 static uint32_t siguiente_pid(void);
 static bool prioridad_valida(uint32_t prioridad);
 static void reencolar_para_continuar(t_process* proceso);
@@ -361,32 +364,8 @@ void planificarCortoPlazo(void) {
             continue;
         }
 
-        if (con_quantum && config_ks.rr_quantum > 0) {
-            t_quantum_args* args = malloc(sizeof(t_quantum_args));
-            args->cpu = cpu;
-            args->pid = proceso->pid;
-            args->dispatch_id = dispatch_id;
-            args->quantum_ms = (uint32_t) config_ks.rr_quantum;
-
-            pthread_t hilo_quantum;
-            pthread_mutex_lock(&mutex_temporizadores);
-            bool puede_crearse = !detener_temporizadores;
-            if (puede_crearse) temporizadores_activos++;
-            pthread_mutex_unlock(&mutex_temporizadores);
-
-            if (puede_crearse &&
-                pthread_create(&hilo_quantum, NULL, controlar_quantum, args) == 0) {
-                pthread_detach(hilo_quantum);
-            } else {
-                if (puede_crearse) {
-                    pthread_mutex_lock(&mutex_temporizadores);
-                    temporizadores_activos--;
-                    pthread_cond_broadcast(&cond_temporizadores);
-                    pthread_mutex_unlock(&mutex_temporizadores);
-                }
-                free(args);
-            }
-        }
+        if (con_quantum)
+            iniciar_quantum_si_corresponde(cpu, proceso, dispatch_id);
     }
 
     evaluar_desalojo_por_prioridad();
@@ -505,6 +484,101 @@ bool desalojar_cpus_para_compactacion(void) {
     pthread_mutex_unlock(&mutex_planificacion);
 
     return scheduler_activo;
+}
+
+
+static void iniciar_quantum_si_corresponde(t_cpu_ks* cpu, t_process* proceso,
+                                            uint64_t dispatch_id) {
+    if (!usa_quantum(proceso) || config_ks.rr_quantum <= 0) return;
+
+    t_quantum_args* args = malloc(sizeof(t_quantum_args));
+    if (args == NULL) {
+        log_error(logger, "No se pudo reservar memoria para el temporizador de quantum");
+        return;
+    }
+
+    args->cpu = cpu;
+    args->pid = proceso->pid;
+    args->dispatch_id = dispatch_id;
+    args->quantum_ms = (uint32_t) config_ks.rr_quantum;
+
+    pthread_t hilo_quantum;
+    pthread_mutex_lock(&mutex_temporizadores);
+    bool puede_crearse = !detener_temporizadores;
+    if (puede_crearse) temporizadores_activos++;
+    pthread_mutex_unlock(&mutex_temporizadores);
+
+    if (puede_crearse &&
+        pthread_create(&hilo_quantum, NULL, controlar_quantum, args) == 0) {
+        pthread_detach(hilo_quantum);
+        return;
+    }
+
+    if (puede_crearse) {
+        pthread_mutex_lock(&mutex_temporizadores);
+        temporizadores_activos--;
+        pthread_cond_broadcast(&cond_temporizadores);
+        pthread_mutex_unlock(&mutex_temporizadores);
+    }
+    free(args);
+}
+
+/* Una syscall que no bloquea retorna al mismo proceso. La CPU de este TP
+ * abandona su ciclo al informar una syscall, por lo que el Scheduler debe
+ * volver a despachar el mismo PID para modelar ese retorno. Hacerlo de forma
+ * directa evita que, después de MUTEX_UNLOCK, la restauración de la prioridad
+ * original deje al dueño inanido antes de ejecutar su siguiente instrucción. */
+static bool continuar_en_misma_cpu(t_cpu_ks* cpu, t_process* proceso) {
+    if (cpu == NULL || proceso == NULL) return false;
+
+    uint64_t dispatch_id = 0;
+
+    pthread_mutex_lock(&mutex_planificacion);
+    if (!scheduler_activo || compactacion_en_curso ||
+        !cpu->conectado || cpu->ocupado || proceso->estado != EXEC) {
+        pthread_mutex_unlock(&mutex_planificacion);
+        return false;
+    }
+
+    proceso->cpu_id = cpu->id;
+    cpu->ocupado = true;
+    cpu->desalojo_pendiente = false;
+    cpu->pid_ejecutando = proceso->pid;
+    cpu->dispatch_id++;
+    dispatch_id = cpu->dispatch_id;
+
+    /* Mismo orden de locks que el despacho normal: planificación -> envío. */
+    pthread_mutex_lock(&cpu->mutex_envio);
+    pthread_mutex_unlock(&mutex_planificacion);
+
+    bool enviado = enviar_pid_cpu_con_mutex_tomado(cpu, proceso->pid);
+    pthread_mutex_unlock(&cpu->mutex_envio);
+
+    if (!enviado) {
+        log_error(logger, "No se pudo continuar el PID %u en la CPU %d",
+                  proceso->pid, cpu->id);
+
+        pthread_mutex_lock(&mutex_planificacion);
+        int pos_exec = posicion_proceso_locked(cola_locked(EXEC), proceso);
+        if (pos_exec >= 0) list_remove(cola_locked(EXEC), pos_exec);
+        proceso->estado = READY;
+        proceso->cpu_id = -1;
+        proceso->index = list_add(cola_locked(READY), proceso);
+        cpu->ocupado = false;
+        cpu->conectado = false;
+        cpu->desalojo_pendiente = false;
+        cpu->pid_ejecutando = 0;
+        cpu->dispatch_id++;
+        pthread_cond_broadcast(&cond_cpus_desalojadas);
+        pthread_mutex_unlock(&mutex_planificacion);
+
+        log_info(logger, "## (%u) Pasa del estado EXEC al estado READY", proceso->pid);
+        shutdown(cpu->fd, SHUT_RDWR);
+        return false;
+    }
+
+    iniciar_quantum_si_corresponde(cpu, proceso, dispatch_id);
+    return true;
 }
 
 static void* controlar_quantum(void* args_ptr) {
@@ -819,8 +893,13 @@ static void procesar_syscall(t_cpu_ks* cpu, t_instruccion* syscall) {
             char* nombre = list_size(syscall->argumentos) > 0
                                ? list_get(syscall->argumentos, 0)
                                : NULL;
-            if (!mutex_liberar(proceso, nombre))
+            if (!mutex_liberar(proceso, nombre)) {
                 finalizar_proceso_scheduler(proceso, "Error al liberar Mutex");
+            } else if (!continuar_en_misma_cpu(cpu, proceso)) {
+                /* Si comenzó una compactación o la CPU dejó de estar
+                 * disponible, se conserva el comportamiento seguro normal. */
+                reencolar_para_continuar(proceso);
+            }
             break;
         }
 

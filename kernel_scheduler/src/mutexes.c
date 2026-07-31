@@ -126,11 +126,16 @@ bool mutex_liberar(t_process* proceso, const char* nombre) {
 
     if (nuevo_duenio != NULL) {
         log_info(logger, "## (%u) Toma el Mutex %s", nuevo_duenio->pid, nombre);
-        desbloquear_proceso(nuevo_duenio, false);
+        /* No despachar todavía: primero debe retornar la syscall al proceso
+         * que liberó el Mutex. Con una sola CPU, planificar aquí le roba la
+         * CPU al dueño y puede dejarlo inanido al restaurar su prioridad. */
+        desbloquear_proceso_sin_planificar(nuevo_duenio, false);
     }
 
     recalcular_herencia_prioridades();
-    continuar_proceso(proceso);
+    /* MUTEX_UNLOCK no bloquea: el caller decide cómo retornar el proceso a
+     * ejecución. En particular, puede continuarlo en la misma CPU sin pasar
+     * por READY y sin exponerlo a inanición por restaurar su prioridad. */
     return true;
 }
 

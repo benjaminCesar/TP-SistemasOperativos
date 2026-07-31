@@ -26,6 +26,18 @@ USO
 
 [[ -n "$PRUEBA" ]] || { uso; exit 2; }
 
+# Limpiar logs de corridas anteriores
+rm -f "$ROOT/kernel_memory/kernel_memory.log"
+rm -f "$ROOT/kernel_scheduler/kernel_scheduler.log"
+rm -f "$ROOT/swap/swap.log"
+rm -f "$ROOT/cpu/cpu_1.log"
+rm -f "$ROOT/io/io_SLEEP.log"
+rm -f "$ROOT/io/io_STDIN.log"
+rm -f "$ROOT/io/io_STDOUT.log"
+for i in 1 2 3 4; do
+    rm -f "$ROOT/memory_stick/memory_stick_${i}.log"
+done
+
 PLANIFICATION_ALGORITHM=""
 QUEUES_ALGORITHMS=""
 RR_QUANTUM="1500"
@@ -169,20 +181,20 @@ Script inicial: $SCRIPTS_BASEPATH/$SCRIPT
 Memory Sticks: ${STICKS[*]}
 
 Orden recomendado de inicio:
-  1. $ROOT/kernel_memory/bin/kernel_memory $DESTINO/kernel_memory.config
-  2. $ROOT/swap/bin/swap $DESTINO/swap.config
+  1. cd $ROOT/kernel_memory && ./bin/kernel_memory $DESTINO/kernel_memory.config
+  2. cd $ROOT/swap && ./bin/swap $DESTINO/swap.config
 SALIDA
 
 for indice in "${!STICKS[@]}"; do
   numero=$((indice + 1))
-  echo "  $((numero + 2)). $ROOT/memory_stick/bin/memory_stick $DESTINO/memory_sticks/ms_${numero}.config ${STICKS[$indice]}"
+  echo "  $((numero + 2)). cd $ROOT/memory_stick && ./bin/memory_stick $DESTINO/memory_sticks/ms_${numero}.config ${STICKS[$indice]}"
 done
 
 base=$((3 + ${#STICKS[@]}))
 cat <<SALIDA
-  $base. $ROOT/kernel_scheduler/bin/kernel_scheduler $DESTINO/kernel_scheduler.config $SCRIPT
-  $((base + 1)). $ROOT/io/bin/io $DESTINO/io.config SLEEP
-  $((base + 2)). $ROOT/io/bin/io $DESTINO/io.config STDIN
-  $((base + 3)). $ROOT/io/bin/io $DESTINO/io.config STDOUT
-  $((base + 4)). $ROOT/cpu/bin/cpu $DESTINO/cpu.config 1
+  $base. cd $ROOT/kernel_scheduler && ./bin/kernel_scheduler $DESTINO/kernel_scheduler.config $SCRIPT
+  $((base + 1)). cd $ROOT/io && ./bin/io $DESTINO/io.config SLEEP
+  $((base + 2)). cd $ROOT/io && ./bin/io $DESTINO/io.config STDIN
+  $((base + 3)). cd $ROOT/io && ./bin/io $DESTINO/io.config STDOUT
+  $((base + 4)). cd $ROOT/cpu && ./bin/cpu $DESTINO/cpu.config 1
 SALIDA
