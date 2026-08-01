@@ -111,6 +111,7 @@ case "$PRUEBA" in
     INSTRUCTION_DELAY="25"
     COMPACTATION_DELAY="3000"
     RR_QUANTUM="150"
+    ;;
   *)
     uso
     exit 2
